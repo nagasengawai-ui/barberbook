@@ -1,4 +1,4 @@
-import { query } from '../../db/index.js';
+﻿import { query } from '../../db/index.js';
 import { asyncRoute } from '../../middleware/asyncRoute.js';
 import { tenantMemberGuard, tenantOwnerGuard } from '../../middleware/auth.js';
 import { enqueueBookingNotifications } from '../../services/bookingNotificationEngine.js';
@@ -51,8 +51,8 @@ export function registerAdminBookingRoutes(app) {
       `UPDATE bookings
        SET status = $3,
            completed_at = CASE
-             WHEN $3 = 'completed' AND status <> 'completed' THEN NOW()
-             WHEN $3 = 'completed' THEN COALESCE(completed_at, NOW())
+             WHEN $4::text = 'completed' AND status <> 'completed' THEN NOW()
+             WHEN $4::text = 'completed' THEN COALESCE(completed_at, NOW())
              ELSE NULL
            END,
            updated_at = NOW()
@@ -60,7 +60,7 @@ export function registerAdminBookingRoutes(app) {
        RETURNING id, booking_date, booking_time,
                  customer_name, service_name,
                  booking_fee, payment_status, status, completed_at`,
-      [req.auth.tenantId, req.params.id, status]
+      [req.auth.tenantId, req.params.id, status, status]
     );
 
     if (!result.rowCount) {
@@ -147,3 +147,4 @@ export function registerAdminBookingRoutes(app) {
     })
   );
 }
+
