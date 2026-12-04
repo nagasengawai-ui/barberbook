@@ -1,0 +1,740 @@
+/* =========================================================
+   BOOKIER — PLATFORM ADMIN PORTAL
+   ========================================================= */
+
+.pa-layout {
+  min-height: 100vh;
+  min-height: 100svh;
+  min-height: 100dvh;
+  display: flex;
+  background: var(--saas-bg);
+  color: var(--saas-ink);
+  font-family: var(--saas-font);
+  overflow-x: clip;
+}
+
+.pa-sidebar {
+  width: 252px;
+  min-width: 252px;
+  background: var(--saas-sidebar);
+  color: #e2e8f0;
+  padding: clamp(14px, 2vh, 20px) 14px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 40;
+}
+
+.pa-sidebar-brand,
+.pa-admin-profile {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.pa-sidebar-brand {
+  padding: 2px 6px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 14px;
+}
+
+.pa-sidebar-brand strong,
+.pa-admin-profile strong {
+  display: block;
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.pa-sidebar-brand small,
+.pa-admin-profile small {
+  display: block;
+  color: #94a3b8;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.pa-brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--saas-primary);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.pa-sidebar-close,
+.pa-menu-btn {
+  display: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--saas-border);
+  background: var(--saas-surface);
+  color: var(--saas-ink);
+  place-items: center;
+  cursor: pointer;
+}
+
+.pa-sidebar-close {
+  margin-left: auto;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #cbd5e1;
+}
+
+.pa-nav-label,
+.pa-eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--saas-primary);
+}
+
+.pa-nav-label {
+  padding: 6px 10px;
+  color: #64748b;
+}
+
+.pa-nav-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #cbd5e1;
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  margin: 2px 0;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pa-nav-item:hover {
+  background: var(--saas-sidebar-hover);
+  color: #ffffff;
+}
+
+.pa-nav-item.active {
+  background: var(--saas-sidebar-active);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: inset 2.5px 0 0 #818cf8;
+}
+
+.pa-sidebar-bottom {
+  margin-top: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 14px 6px 0;
+}
+
+.pa-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #1e293b;
+  color: #e2e8f0;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pa-logout-btn {
+  margin-top: 12px;
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pa-logout-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pa-sidebar-backdrop {
+  display: none;
+}
+
+.pa-main {
+  flex: 1;
+  min-width: 0;
+  padding: clamp(14px, 2.2vh, 26px) clamp(12px, 3vw, 32px) clamp(24px, 4vh, 40px);
+  max-width: 1520px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.pa-topbar,
+.pa-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.pa-topbar {
+  margin-bottom: clamp(14px, 2vh, 22px);
+  padding-bottom: clamp(12px, 1.8vh, 16px);
+  border-bottom: 1px solid var(--saas-border);
+}
+
+.pa-topbar h1 {
+  margin: 3px 0 0;
+  font-size: clamp(17px, 2.2vw, 21px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.pa-welcome,
+.pa-panel,
+.pa-stat {
+  background: var(--saas-surface);
+  border: 1px solid var(--saas-border);
+  border-radius: var(--saas-radius-xl);
+  box-shadow: var(--saas-shadow-xs);
+}
+
+.pa-welcome {
+  padding: 20px 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+
+.pa-welcome h2,
+.pa-panel h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pa-welcome p,
+.pa-panel-heading p,
+.pa-muted {
+  color: var(--saas-muted);
+  font-size: 13px;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.pa-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.pa-stat {
+  padding: 18px;
+  min-width: 0;
+}
+
+.pa-stat span,
+.pa-stat small {
+  display: block;
+  color: var(--saas-muted);
+  font-size: 12px;
+}
+
+.pa-stat strong {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  margin: 8px 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.pa-panel {
+  padding: 20px 22px;
+  margin-bottom: 18px;
+}
+
+.pa-panel-heading {
+  margin-bottom: 16px;
+}
+
+.pa-count {
+  background: var(--saas-bg-subtle);
+  color: var(--saas-ink-secondary);
+  border: 1px solid var(--saas-border);
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pa-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--saas-border);
+  border-radius: var(--saas-radius-lg);
+}
+
+.pa-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 680px;
+  text-align: left;
+}
+
+.pa-table-wrap th {
+  color: var(--saas-muted);
+  background: var(--saas-bg);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+}
+
+.pa-table-wrap th,
+.pa-table-wrap td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--saas-bg-subtle);
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.pa-cell-sub {
+  display: block;
+  color: var(--saas-muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.pa-action-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--saas-border);
+  background: var(--saas-surface);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa-action-btn.suspend {
+  color: var(--saas-danger-fg);
+  border-color: var(--saas-danger-border);
+  background: var(--saas-danger-bg);
+}
+
+.pa-action-btn.activate {
+  color: var(--saas-success-fg);
+  border-color: var(--saas-success-border);
+  background: var(--saas-success-bg);
+}
+
+.pa-action-btn:disabled,
+.pa-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pa-search {
+  width: 100%;
+  max-width: 380px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--saas-border);
+  border-radius: var(--saas-radius-md);
+  margin-bottom: 16px;
+  font-size: 13px;
+  outline: none;
+}
+
+.pa-search:focus,
+.pa-login-card input:focus {
+  border-color: var(--saas-primary);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.pa-empty {
+  text-align: center;
+  color: var(--saas-muted);
+  padding: 30px !important;
+}
+
+.pa-id-cell {
+  max-width: 170px;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px !important;
+}
+
+.pa-footnote {
+  color: var(--saas-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 14px 0 0;
+}
+
+.pa-alert {
+  border-radius: var(--saas-radius-md);
+  padding: 11px 14px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pa-alert.error {
+  color: var(--saas-danger-fg);
+  background: var(--saas-danger-bg);
+  border: 1px solid var(--saas-danger-border);
+}
+
+.pa-alert.success {
+  color: var(--saas-success-fg);
+  background: var(--saas-success-bg);
+  border: 1px solid var(--saas-success-border);
+}
+
+.pa-loading {
+  color: var(--saas-muted);
+  font-size: 13px;
+  margin: 10px 0;
+}
+
+.pa-footer {
+  color: var(--saas-muted-light);
+  font-size: 12px;
+  text-align: center;
+  padding: 20px 0 6px;
+}
+
+.pa-login-page {
+  min-height: 100vh;
+  min-height: 100svh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: clamp(14px, 3vh, 24px) clamp(12px, 3vw, 20px);
+  background: var(--saas-bg);
+  font-family: var(--saas-font);
+}
+
+.pa-login-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--saas-surface);
+  border: 1px solid var(--saas-border);
+  padding: clamp(20px, 4vw, 32px);
+  border-radius: var(--saas-radius-xl);
+  box-shadow: var(--saas-shadow-md);
+  box-sizing: border-box;
+}
+
+.pa-login-card .pa-brand-mark {
+  margin-bottom: 16px;
+}
+
+.pa-login-card h1 {
+  margin: 6px 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.pa-login-card .pa-muted {
+  margin-bottom: 18px;
+}
+
+.pa-login-card label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--saas-ink-secondary);
+  margin: 14px 0 6px;
+}
+
+.pa-login-card input {
+  display: block;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--saas-border);
+  border-radius: var(--saas-radius-md);
+  outline: none;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.pa-primary-btn {
+  width: 100%;
+  border: 0;
+  border-radius: var(--saas-radius-md);
+  height: 40px;
+  padding: 0 16px;
+  background: var(--saas-primary);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 18px;
+  cursor: pointer;
+}
+
+.pa-primary-btn:hover:not(:disabled) {
+  background: var(--saas-primary-hover);
+}
+
+/* Ticket, Plan & Settings forms */
+.pa-ticket-form,
+.pa-plan-form,
+.pa-settings-form {
+  display: grid;
+  gap: 10px;
+  max-width: 720px;
+}
+
+.pa-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pa-plan-grid > div {
+  min-width: 0;
+}
+
+.pa-ticket-form label,
+.pa-plan-form label,
+.pa-settings-form label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--saas-ink-secondary);
+  margin-top: 4px;
+}
+
+.pa-plan-grid label {
+  margin-bottom: 5px;
+}
+
+.pa-ticket-form input,
+.pa-ticket-form textarea,
+.pa-ticket-form select,
+.pa-plan-form input,
+.pa-plan-form textarea,
+.pa-plan-form select,
+.pa-settings-form input,
+.pa-settings-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid var(--saas-border);
+  border-radius: var(--saas-radius-md);
+  background: var(--saas-surface);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.pa-plan-form input[type="checkbox"] {
+  width: auto;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.pa-ticket-form textarea,
+.pa-plan-form textarea,
+.pa-settings-form textarea {
+  resize: vertical;
+}
+
+.pa-toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pa-toggle-label input {
+  width: auto;
+}
+
+.pa-audit-details {
+  max-width: 380px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.pa-ticket-form .pa-primary-btn,
+.pa-plan-form .pa-primary-btn,
+.pa-settings-form .pa-primary-btn {
+  justify-self: start;
+  width: auto;
+}
+
+.pa-refresh-btn {
+  justify-self: start;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--saas-border);
+  border-radius: var(--saas-radius-md);
+  background: var(--saas-surface);
+  color: var(--saas-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa-refresh-btn:hover {
+  background: var(--saas-bg-subtle);
+}
+
+.pa-table-wrap select {
+  max-width: 150px;
+  padding: 6px 8px;
+  border: 1px solid var(--saas-border);
+  border-radius: 6px;
+  background: var(--saas-surface);
+  color: inherit;
+  font-size: 12px;
+}
+
+.pa-panel button {
+  font-family: inherit;
+}
+
+/* Responsive Breakpoints */
+@media (min-width: 1920px) {
+  .pa-sidebar {
+    width: 268px;
+    min-width: 268px;
+  }
+
+  .pa-main {
+    max-width: 1640px;
+    padding: 32px 44px;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .pa-sidebar {
+    width: 228px;
+    min-width: 228px;
+    padding: 16px 12px;
+  }
+
+  .pa-main {
+    padding: 20px 22px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .pa-menu-btn,
+  .pa-sidebar-close {
+    display: grid;
+  }
+
+  .pa-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(276px, 86vw);
+    min-width: 0;
+    transform: translateX(-100%);
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: var(--saas-shadow-lg);
+  }
+
+  .pa-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .pa-sidebar-backdrop.open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(2px);
+  }
+
+  .pa-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .pa-welcome,
+  .pa-panel {
+    padding: 16px;
+  }
+
+  .pa-welcome {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pa-stat strong {
+    font-size: clamp(19px, 4vw, 24px);
+  }
+
+  .pa-plan-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pa-search {
+    max-width: none;
+  }
+}
+
+@media (max-width: 479px) {
+  .pa-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pa-ticket-form .pa-primary-btn,
+  .pa-plan-form .pa-primary-btn,
+  .pa-settings-form .pa-primary-btn,
+  .pa-refresh-btn {
+    width: 100%;
+    min-height: 40px;
+  }
+}
+
+@media (max-height: 760px) {
+  .pa-sidebar-brand {
+    padding-bottom: 12px;
+    margin-bottom: 10px;
+  }
+
+  .pa-nav-item {
+    padding: 7px 10px;
+  }
+
+  .pa-sidebar-bottom {
+    padding-top: 10px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .pa-login-page {
+    align-items: flex-start;
+  }
+}

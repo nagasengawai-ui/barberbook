@@ -27,3 +27,4 @@ Thumbs.db
 
 server/private-payments/
 server/uploads/
+.deploy-backups/

@@ -1,6 +1,6 @@
-# BarberBook Pro
+# Bookier Pro
 
-BarberBook is a barber shop appointment booking and management application.
+Bookier is a barber shop appointment booking and management application.
 
 ## Features
 - Online appointment booking

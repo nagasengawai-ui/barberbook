@@ -1,0 +1,793 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiRequest } from '@/config/api';
+
+const defaults = {
+  email_enabled: true,
+  whatsapp_enabled: false,
+  sms_enabled: false,
+  reminder_24h: true,
+  reminder_2h: true,
+  confirmation_enabled: true,
+  cancellation_enabled: true,
+  reschedule_enabled: true,
+  followups_enabled: false,
+  thank_you_delay_hours: 2,
+  review_delay_days: 3,
+  rebooking_delay_days: 30,
+  followup_ai_enabled: false,
+  followup_language: 'auto'
+};
+
+const panel = {
+  background: 'var(--saas-surface, #fff)',
+  border: '1px solid var(--saas-border, #e2e8f0)',
+  borderRadius: 12,
+  padding: 'clamp(14px, 2.2vw, 20px)',
+  marginBottom: 18,
+  boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+  minWidth: 0,
+  maxWidth: '100%'
+};
+
+const button = {
+  background: 'var(--saas-primary, #4f46e5)',
+  color: '#fff',
+  border: 0,
+  borderRadius: 8,
+  padding: '9px 15px',
+  cursor: 'pointer',
+  fontSize: 13,
+  fontWeight: 600
+};
+
+const field = {
+  width: '100%',
+  padding: '9px 12px',
+  border: '1px solid var(--saas-border, #e2e8f0)',
+  borderRadius: 8,
+  marginTop: 6,
+  fontSize: 13,
+  boxSizing: 'border-box'
+};
+
+const number = value => Number(value || 0).toLocaleString();
+
+function Metric({ label, value, detail }) {
+  return (
+    <div style={panel}>
+      <div style={{ color: '#777', fontSize: 13 }}>{label}</div>
+      <strong style={{ display: 'block', fontSize: 28, marginTop: 7 }}>
+        {value}
+      </strong>
+      {detail && <small style={{ color: '#777' }}>{detail}</small>}
+    </div>
+  );
+}
+
+function Empty({ children }) {
+  return <div style={{ padding: 18, color: '#777' }}>{children}</div>;
+}
+
+export default function BookingNotifications({ token }) {
+  const [settings, setSettings] = useState(defaults);
+  const [logs, setLogs] = useState([]);
+  const [queue, setQueue] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
+  const [recipient, setRecipient] = useState('');
+  const [channel, setChannel] = useState('whatsapp');
+  const [consent, setConsent] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const [previewBookingId, setPreviewBookingId] = useState('');
+  const [previewData, setPreviewData] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  const [customerHistorySearch, setCustomerHistorySearch] = useState('');
+  const [customerHistory, setCustomerHistory] = useState([]);
+  const [customerHistoryLoading, setCustomerHistoryLoading] = useState(false);
+  const [customerHistorySearched, setCustomerHistorySearched] = useState(false);
+
+  const request = useCallback(
+    (path, options = {}) => apiRequest(path, token, options),
+    [token]
+  );
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [settingData, logData, queueData, analyticsData] = await Promise.all([
+        request('/booking-notifications/settings'),
+        request('/booking-notifications/logs'),
+        request('/booking-notifications/queue'),
+        request('/booking-notifications/analytics')
+      ]);
+      setSettings({ ...defaults, ...(settingData.settings || {}) });
+      setLogs(logData.logs || []);
+      setQueue(queueData.queue || []);
+      setAnalytics(analyticsData);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [request]);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const saveSettings = async () => {
+    setSaving(true);
+    setMessage('');
+    setError('');
+    try {
+      await request('/booking-notifications/settings', {
+        method: 'PUT',
+        body: JSON.stringify(settings)
+      });
+      setMessage('Notification settings saved successfully.');
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const searchCustomerHistory = async event => {
+    if (event) event.preventDefault();
+
+    const search = customerHistorySearch.trim();
+    if (search.length < 2) {
+      setError('Enter at least 2 characters to search customer history.');
+      return;
+    }
+
+    setCustomerHistoryLoading(true);
+    setCustomerHistorySearched(false);
+    setCustomerHistory([]);
+    setError('');
+
+    try {
+      const data = await request(
+        `/booking-notifications/history?search=${encodeURIComponent(search)}`
+      );
+      setCustomerHistory(data.history || []);
+      setCustomerHistorySearched(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCustomerHistoryLoading(false);
+    }
+  };
+
+  const loadFollowupPreview = async () => {
+    const bookingId = previewBookingId.trim();
+
+    if (!bookingId) {
+      setError('Enter a valid booking ID to preview messages.');
+      return;
+    }
+
+    setPreviewLoading(true);
+    setPreviewData(null);
+    setError('');
+    setMessage('');
+
+    try {
+      const data = await request(
+        `/booking-notifications/followups/preview?bookingId=${encodeURIComponent(bookingId)}`
+      );
+
+      setPreviewData(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const copyFollowupMessage = async text => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage('Message copied to clipboard.');
+    } catch {
+      setError('Clipboard access failed. Please copy the message manually.');
+    }
+  };
+
+  const saveConsent = async event => {
+    event.preventDefault();
+    setMessage('');
+    setError('');
+    try {
+      await request('/booking-notifications/consents', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(channel === 'email' ? { email: recipient } : { phone: recipient }),
+          channel,
+          consent
+        })
+      });
+      setMessage('Customer consent preference saved.');
+      setRecipient('');
+      setConsent(false);
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const toggle = key => {
+    setSettings(current => ({ ...current, [key]: !current[key] }));
+  };
+
+  const renderToggle = (key, label, description) => (
+    <label key={key} style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      gap: 12, padding: '13px 0', borderBottom: '1px solid #edf0f3',
+      cursor: 'pointer'
+    }}>
+      <span>
+        <strong>{label}</strong>
+        <small style={{ display: 'block', color: '#777', marginTop: 3 }}>
+          {description}
+        </small>
+      </span>
+      <input
+        type="checkbox"
+        checked={Boolean(settings[key])}
+        onChange={() => toggle(key)}
+        style={{ width: 19, height: 19 }}
+      />
+    </label>
+  );
+
+  if (loading) return <div style={panel}>Loading notification analytics...</div>;
+
+  const summary = analytics?.summary || {};
+  const queueStats = analytics?.queue || {};
+  const channels = analytics?.channels || [];
+  const events = analytics?.events || [];
+  const failures = analytics?.recentFailures || [];
+
+  const totalQueued = Object.values(queueStats).reduce(
+    (sum, value) => sum + Number(value || 0), 0
+  );
+
+  return (
+    <div style={{ padding: 'clamp(4px, 1vw, 10px) 0', maxWidth: 1200, margin: '0 auto', minWidth: 0 }}>
+      <div style={{
+        display: 'flex', justifyContent: 'space-between',
+        alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20
+      }}>
+        <div>
+          <h2 style={{ margin: 0 }}>Notification Center</h2>
+          <p style={{ color: '#777', margin: '6px 0 0' }}>
+            Delivery analytics, automation settings and customer consent
+          </p>
+        </div>
+        <button style={button} onClick={refresh}>Refresh analytics</button>
+      </div>
+
+      {error && <div style={{ ...panel, color: '#b91c1c', borderColor: '#fecaca' }}>{error}</div>}
+      {message && <div style={{ ...panel, color: '#047857', borderColor: '#a7f3d0' }}>{message}</div>}
+
+      <h3>Delivery overview · Last 30 days</h3>
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit,minmax(min(155px,100%),1fr))',
+        gap: 12
+      }}>
+        <Metric label="Total logged" value={number(summary.total)} />
+        <Metric label="Successfully sent" value={number(summary.sent)} />
+        <Metric label="Failed deliveries" value={number(summary.failed)} />
+        <Metric label="Success rate" value={`${Number(summary.success_rate || 0)}%`} />
+      </div>
+
+      <h3>Live queue status</h3>
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit,minmax(min(145px,100%),1fr))',
+        gap: 12
+      }}>
+        <Metric label="All queue jobs" value={number(totalQueued)} />
+        <Metric label="Pending" value={number(queueStats.pending)} />
+        <Metric label="Processing" value={number(queueStats.processing)} />
+        <Metric label="Sent in queue" value={number(queueStats.sent)} />
+        <Metric label="Failed in queue" value={number(queueStats.failed)} />
+      </div>
+
+      <section style={panel}>
+        <h3 style={{ marginTop: 0 }}>Channel performance</h3>
+        {!channels.length ? <Empty>No delivery logs available for this period.</Empty> : (
+          <div style={{ display: 'grid', gap: 18 }}>
+            {channels.map(item => {
+              const rate = Number(item.success_rate || 0);
+              return (
+                <div key={item.channel}>
+                  <div style={{
+                    display: 'flex', justifyContent: 'space-between',
+                    gap: 10, flexWrap: 'wrap'
+                  }}>
+                    <strong style={{ textTransform: 'capitalize' }}>{item.channel}</strong>
+                    <span>{number(item.sent)} sent / {number(item.total)} total · {rate}%</span>
+                  </div>
+                  <div style={{
+                    height: 10, background: '#e5e7eb',
+                    borderRadius: 20, overflow: 'hidden', marginTop: 8
+                  }}>
+                    <div style={{
+                      height: '100%', width: `${Math.min(100, Math.max(0, rate))}%`,
+                      background: '#16a34a', borderRadius: 20
+                    }} />
+                  </div>
+                  <small style={{ color: '#777' }}>
+                    {number(item.failed)} failed
+                  </small>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section style={panel}>
+        <h3 style={{ marginTop: 0 }}>Event performance</h3>
+        <div style={{ overflowX: 'auto', maxWidth: '100%', WebkitOverflowScrolling: 'touch' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 500 }}>
+            <thead>
+              <tr>
+                {['Event', 'Total', 'Sent', 'Failed'].map(item => (
+                  <th key={item} style={{ textAlign: 'left', padding: 10, borderBottom: '1px solid #ddd' }}>{item}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {events.map(item => (
+                <tr key={item.event_type}>
+                  <td style={{ padding: 10 }}>{item.event_type}</td>
+                  <td style={{ padding: 10 }}>{number(item.total)}</td>
+                  <td style={{ padding: 10, color: '#047857' }}>{number(item.sent)}</td>
+                  <td style={{ padding: 10, color: '#b91c1c' }}>{number(item.failed)}</td>
+                </tr>
+              ))}
+              {!events.length && <tr><td colSpan="4"><Empty>No event data yet.</Empty></td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section style={{ ...panel, borderColor: failures.length ? '#fecaca' : undefined }}>
+        <h3 style={{ marginTop: 0 }}>Recent delivery failures</h3>
+        <div style={{ overflowX: 'auto', maxWidth: '100%', WebkitOverflowScrolling: 'touch' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 650 }}>
+            <thead>
+              <tr>
+                {['Date', 'Event', 'Channel', 'Recipient', 'Error'].map(item => (
+                  <th key={item} style={{ textAlign: 'left', padding: 10, borderBottom: '1px solid #ddd' }}>{item}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {failures.map(item => (
+                <tr key={item.id}>
+                  <td style={{ padding: 10 }}>{item.created_at ? new Date(item.created_at).toLocaleString() : '-'}</td>
+                  <td style={{ padding: 10 }}>{item.event_type}</td>
+                  <td style={{ padding: 10 }}>{item.channel}</td>
+                  <td style={{ padding: 10 }}>{item.recipient}</td>
+                  <td style={{ padding: 10, color: '#b91c1c' }}>{item.error_message || 'No error details'}</td>
+                </tr>
+              ))}
+              {!failures.length && <tr><td colSpan="5"><Empty>No failed deliveries in the last 30 days.</Empty></td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section style={panel}>
+        <h3 style={{ marginTop: 0 }}>WhatsApp Follow-up Automation</h3>
+
+        <p style={{ color: '#777', fontSize: 13 }}>
+          Automatically schedule customer follow-ups after a booking is completed.
+          Customer WhatsApp consent is required.
+        </p>
+
+        {renderToggle(
+          'followups_enabled',
+          'Enable automated follow-ups',
+          'Schedules thank-you, review and rebooking messages.'
+        )}
+
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit,minmax(min(180px,100%),1fr))',
+          gap: 12,
+          marginTop: 14
+        }}>
+          <label>
+            Thank-you delay (hours)
+            <input
+              style={field}
+              type="number"
+              min="1"
+              max="365"
+              value={settings.thank_you_delay_hours ?? 2}
+              onChange={event => setSettings(current => ({
+                ...current,
+                thank_you_delay_hours: Number(event.target.value)
+              }))}
+            />
+          </label>
+
+          <label>
+            Review request delay (days)
+            <input
+              style={field}
+              type="number"
+              min="1"
+              max="365"
+              value={settings.review_delay_days ?? 3}
+              onChange={event => setSettings(current => ({
+                ...current,
+                review_delay_days: Number(event.target.value)
+              }))}
+            />
+          </label>
+
+          <label>
+            Rebooking reminder (days)
+            <input
+              style={field}
+              type="number"
+              min="1"
+              max="365"
+              value={settings.rebooking_delay_days ?? 30}
+              onChange={event => setSettings(current => ({
+                ...current,
+                rebooking_delay_days: Number(event.target.value)
+              }))}
+            />
+          </label>
+
+          <label>
+            Message language
+            <select
+              style={field}
+              value={settings.followup_language || 'auto'}
+              onChange={event => setSettings(current => ({
+                ...current,
+                followup_language: event.target.value
+              }))}
+            >
+              <option value="auto">Customer preferred language</option>
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="hinglish">Hinglish</option>
+            </select>
+          </label>
+        </div>
+
+        {renderToggle(
+          'followup_ai_enabled',
+          'AI-personalized messages',
+          'AI setting preference. Rule-based messages remain the fallback.'
+        )}
+
+        <div style={{ marginTop: 18 }}>
+          <button
+            style={button}
+            disabled={saving}
+            onClick={saveSettings}
+          >
+            {saving ? 'Saving...' : 'Save follow-up settings'}
+          </button>
+        </div>
+
+        <p style={{
+          color: '#92400e',
+          background: '#fffbeb',
+          border: '1px solid #fde68a',
+          borderRadius: 8,
+          padding: 12,
+          fontSize: 13,
+          marginTop: 16
+        }}>
+          Live WhatsApp delivery must remain disabled until Meta templates,
+          customer consent and production sending configuration are verified.
+        </p>
+      </section>
+
+      <section style={panel}>
+        <h3 style={{ marginTop: 0 }}>Follow-up Message Preview</h3>
+
+        <p style={{ color: '#777', fontSize: 13 }}>
+          Enter a booking ID to preview all three messages. Preview does not
+          send WhatsApp messages or create queue jobs.
+        </p>
+
+        <div style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 10,
+          alignItems: 'end'
+        }}>
+          <label style={{ flex: '1 1 min(260px, 100%)', minWidth: 0 }}>
+            Booking ID
+            <input
+              style={field}
+              value={previewBookingId}
+              onChange={event => setPreviewBookingId(event.target.value)}
+              placeholder="Paste booking UUID"
+            />
+          </label>
+
+          <button
+            style={button}
+            disabled={previewLoading || !previewBookingId.trim()}
+            onClick={loadFollowupPreview}
+          >
+            {previewLoading ? 'Generating...' : 'Generate preview'}
+          </button>
+        </div>
+
+        {previewData && (
+          <div style={{ marginTop: 18 }}>
+            <p style={{ color: '#047857', fontSize: 13 }}>
+              Preview generated · No message was sent
+            </p>
+
+            {previewData.messages?.map(item => (
+              <div
+                key={item.eventType}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  borderRadius: 10,
+                  padding: 14,
+                  marginTop: 12
+                }}
+              >
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10
+                }}>
+                  <strong>{item.eventType.replaceAll('_', ' ')}</strong>
+
+                  <button
+                    type="button"
+                    style={{
+                      ...button,
+                      padding: '7px 11px',
+                      fontSize: 12
+                    }}
+                    onClick={() => copyFollowupMessage(item.message)}
+                  >
+                    Copy message
+                  </button>
+                </div>
+
+                <p style={{
+                  whiteSpace: 'pre-wrap',
+                  lineHeight: 1.6,
+                  marginBottom: 0
+                }}>
+                  {item.message}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section style={panel}>
+        <h3 style={{ marginTop: 0 }}>Notification channels</h3>
+        {renderToggle('email_enabled', 'Email notifications', 'Requires configured email provider and customer consent.')}
+        {renderToggle('whatsapp_enabled', 'WhatsApp notifications', 'Requires WhatsApp Cloud API and customer consent.')}
+        {renderToggle('sms_enabled', 'SMS notifications', 'Requires Twilio configuration and customer consent.')}
+      </section>
+
+      <section style={panel}>
+        <h3 style={{ marginTop: 0 }}>Automated booking events</h3>
+        {renderToggle('confirmation_enabled', 'Booking confirmation', 'Notify customers when a booking is created or confirmed.')}
+        {renderToggle('cancellation_enabled', 'Cancellation updates', 'Notify customers when a booking is cancelled.')}
+        {renderToggle('reschedule_enabled', 'Reschedule updates', 'Notify customers when appointment timing changes.')}
+        {renderToggle('reminder_24h', '24-hour reminder', 'Schedule a reminder one day before the appointment.')}
+        {renderToggle('reminder_2h', '2-hour reminder', 'Schedule a reminder two hours before the appointment.')}
+        <div style={{ marginTop: 18 }}>
+          <button style={button} disabled={saving} onClick={saveSettings}>
+            {saving ? 'Saving...' : 'Save notification settings'}
+          </button>
+        </div>
+      </section>
+
+      <section style={panel}>
+        <h3 style={{ marginTop: 0 }}>Customer communication consent</h3>
+        <p style={{ color: '#777', fontSize: 13 }}>
+          Record the customer's actual permission before sending notifications.
+        </p>
+        <form onSubmit={saveConsent} style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit,minmax(min(170px,100%),1fr))',
+          gap: 12, alignItems: 'end'
+        }}>
+          <label>
+            {channel === 'email' ? 'Customer email address' : 'Customer phone'}
+            <input
+              style={field}
+              value={recipient}
+              onChange={event => setRecipient(event.target.value)}
+              type={channel === 'email' ? 'email' : 'tel'}
+              placeholder={channel === 'email' ? 'customer@example.com' : 'Customer phone'}
+              required
+            />
+          </label>
+          <label>
+            Channel
+            <select style={field} value={channel} onChange={event => {
+              setChannel(event.target.value);
+              setRecipient('');
+            }}>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="sms">SMS</option>
+              <option value="email">Email</option>
+            </select>
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 10 }}>
+            <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
+            Customer has given consent
+          </label>
+          <button style={button} type="submit">Save consent</button>
+        </form>
+      </section>
+
+      <section style={panel}>
+        <h3 style={{ marginTop: 0 }}>Customer-wise WhatsApp History</h3>
+
+        <p style={{ color: '#777', fontSize: 13 }}>
+          Search using customer name or WhatsApp phone number to view
+          that customer's delivery history.
+        </p>
+
+        <form
+          onSubmit={searchCustomerHistory}
+          style={{
+            display: 'flex',
+            gap: 10,
+            flexWrap: 'wrap',
+            alignItems: 'end'
+          }}
+        >
+          <label style={{ flex: '1 1 min(260px, 100%)', minWidth: 0 }}>
+            Customer name or phone
+            <input
+              style={field}
+              value={customerHistorySearch}
+              onChange={event => setCustomerHistorySearch(event.target.value)}
+              placeholder="Enter customer name or phone number"
+              minLength={2}
+            />
+          </label>
+
+          <button
+            type="submit"
+            style={button}
+            disabled={customerHistoryLoading || customerHistorySearch.trim().length < 2}
+          >
+            {customerHistoryLoading ? 'Searching...' : 'Search history'}
+          </button>
+        </form>
+
+        {customerHistorySearched && (
+          <div style={{ marginTop: 16 }}>
+            <p style={{ color: '#555', fontSize: 13 }}>
+              {customerHistory.length} WhatsApp record(s) found.
+            </p>
+
+            <div style={{ overflowX: 'auto', maxWidth: '100%', WebkitOverflowScrolling: 'touch' }}>
+              <table style={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                minWidth: 780
+              }}>
+                <thead>
+                  <tr>
+                    {[
+                      'Date',
+                      'Customer',
+                      'Phone',
+                      'Service',
+                      'Booking status',
+                      'Event',
+                      'Status',
+                      'Error'
+                    ].map(item => (
+                      <th
+                        key={item}
+                        style={{
+                          textAlign: 'left',
+                          padding: 10,
+                          borderBottom: '1px solid #ddd'
+                        }}
+                      >
+                        {item}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {customerHistory.map(item => (
+                    <tr key={item.id}>
+                      <td style={{ padding: 10 }}>
+                        {item.created_at
+                          ? new Date(item.created_at).toLocaleString()
+                          : '-'}
+                      </td>
+                      <td style={{ padding: 10 }}>
+                        {item.customer_name || '-'}
+                      </td>
+                      <td style={{ padding: 10 }}>{item.recipient || '-'}</td>
+                      <td style={{ padding: 10 }}>{item.service_name || '-'}</td>
+                      <td style={{ padding: 10 }}>{item.booking_status || '-'}</td>
+                      <td style={{ padding: 10 }}>{item.event_type}</td>
+                      <td style={{
+                        padding: 10,
+                        color: item.status === 'sent' ? '#047857' :
+                          item.status === 'failed' ? '#b91c1c' : '#555'
+                      }}>
+                        {item.status}
+                      </td>
+                      <td style={{ padding: 10, color: '#b91c1c' }}>
+                        {item.error_message || '-'}
+                      </td>
+                    </tr>
+                  ))}
+
+                  {!customerHistory.length && (
+                    <tr>
+                      <td colSpan="7">
+                        <Empty>No WhatsApp history found for this customer.</Empty>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section style={panel}>
+        <h3 style={{ marginTop: 0 }}>Recent delivery history</h3>
+        <div style={{ overflowX: 'auto', maxWidth: '100%', WebkitOverflowScrolling: 'touch' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 650 }}>
+            <thead>
+              <tr>
+                {['Date', 'Event', 'Channel', 'Recipient', 'Status', 'Error'].map(item => (
+                  <th key={item} style={{ textAlign: 'left', padding: 10, borderBottom: '1px solid #ddd' }}>{item}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {logs.map(log => (
+                <tr key={log.id}>
+                  <td style={{ padding: 10 }}>{log.created_at ? new Date(log.created_at).toLocaleString() : '-'}</td>
+                  <td style={{ padding: 10 }}>{log.event_type}</td>
+                  <td style={{ padding: 10 }}>{log.channel}</td>
+                  <td style={{ padding: 10 }}>{log.recipient}</td>
+                  <td style={{ padding: 10 }}>{log.status}</td>
+                  <td style={{ padding: 10, color: '#b91c1c' }}>{log.error_message || '-'}</td>
+                </tr>
+              ))}
+              {!logs.length && <tr><td colSpan="6"><Empty>No delivery activity yet.</Empty></td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
