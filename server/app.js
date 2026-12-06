@@ -26,12 +26,14 @@ import { registerSubscriptionRoutes } from './routes/admin/subscription.js';
 import { registerUniversalRoutes } from './routes/admin/universal.js';
 import { registerBusinessWorkspaceRoutes } from './routes/admin/workspace.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerCustomerAuthRoutes } from './routes/customerAuth.js';
 import { registerBookingRoutes } from './routes/bookings.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerPlatformAdminRoutes } from './routes/platform/adminExtensions.js';
 import { registerPlatformDashboardRoutes } from './routes/platform/dashboard.js';
 import { registerPlatformPlanRoutes } from './routes/platform/plans.js';
 import { registerPublicRoutes } from './routes/public.js';
+import { registerOwnerProfileRoutes } from './routes/owner/profile.js';
 import { registerWebhookRoutes } from './routes/webhooks.js';
 import { registerBookingNotificationRoutes } from './services/bookingNotificationEngine.js';
 
@@ -67,6 +69,7 @@ export function createApp() {
   // Core public, auth, and booking routes
   registerHealthRoutes(app);
   registerAuthRoutes(app);
+  registerCustomerAuthRoutes(app);
   registerPublicRoutes(app);
   registerBookingRoutes(app);
 
@@ -86,6 +89,7 @@ export function createApp() {
   registerBookingNotificationRoutes(app, tenantMiddleware);
   registerUniversalRoutes(app, tenantMiddleware);
   registerBusinessWorkspaceRoutes(app, tenantMiddleware);
+  registerOwnerProfileRoutes(app, tenantMiddleware);
 
   // Platform super-admin routes
   registerPlatformPlanRoutes(app);
@@ -128,3 +132,4 @@ export function createApp() {
 
   return app;
 }
+

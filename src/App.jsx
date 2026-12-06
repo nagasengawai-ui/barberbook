@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { publicApi as api } from '@/config/api';
 import BookingPage from '@/pages/public/BookingPage.jsx';
 import PlatformHome from '@/pages/public/PlatformHome.jsx';
 import ReceiptPage from '@/pages/public/ReceiptPage.jsx';
 import ShopHomePage from '@/pages/public/ShopHomePage.jsx';
+import ExplorePage from '@/pages/public/ExplorePage.jsx';
 import '@/styles/style.css';
 
 const DEFAULT_SHOP_SLUG = import.meta.env.VITE_DEFAULT_SHOP_SLUG || '';
@@ -101,6 +102,10 @@ export default function App() {
     return <PlatformHome navigate={navigate} />;
   }
 
+  if (path === '/explore' || path === '/explore/') {
+    return <ExplorePage navigate={navigate} />;
+  }
+
   if (loading) {
     return (
       <div className="formwrap">
@@ -128,3 +133,4 @@ export default function App() {
 
   return <ShopHomePage data={shopData} slug={slug} navigate={navigate} />;
 }
+

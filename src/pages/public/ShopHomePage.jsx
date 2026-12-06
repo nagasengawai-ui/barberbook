@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { Clock, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import ShopHeader from '@/components/shop/ShopHeader.jsx';
 import { getHomePresentation } from '@/config/businessPresentations.jsx';
 import { money as formatMoney, whatsappUrl } from '@/utils/format';
@@ -10,12 +10,19 @@ export default function ShopHomePage({ data, slug, navigate }) {
   const shop = data.shop || {};
   const settings = data.settings || {};
   const services = data.services || [];
-  const mapAddress = String(shop.address || settings.address || '').trim();
   const businessProfile = data.businessProfile || {};
-
+  const enhancedProfile = businessProfile.profile_visibility !== false;
   const { selectedType, presentation } = getHomePresentation(
     businessProfile.business_type
   );
+  const mapAddress = [
+    shop.address || settings.address,
+    enhancedProfile ? businessProfile.locality : '',
+    enhancedProfile ? businessProfile.city : '',
+    enhancedProfile ? businessProfile.state : '',
+    enhancedProfile ? businessProfile.postal_code : '',
+    enhancedProfile ? businessProfile.country : ''
+  ].filter(Boolean).join(', ').trim();
 
   const name =
     settings.shopName ||
@@ -24,9 +31,9 @@ export default function ShopHomePage({ data, slug, navigate }) {
     'BARBERBOOK';
 
   const description =
-    businessProfile.description ||
-    settings.tagline ||
-    presentation.tagline;
+    enhancedProfile && businessProfile.description
+      ? businessProfile.description
+      : (settings.tagline || presentation.tagline);
 
   const phone =
     settings.whatsapp ||
@@ -46,7 +53,11 @@ export default function ShopHomePage({ data, slug, navigate }) {
       <main className={`industry-home industry-${selectedType}`}>
         <section
           className="hero"
-          style={{ background: presentation.heroBackground }}
+          style={{
+            background: enhancedProfile && businessProfile.cover_url
+              ? `linear-gradient(90deg, rgba(8,15,30,.88), rgba(8,15,30,.35)), url("${businessProfile.cover_url}") center/cover`
+              : presentation.heroBackground
+          }}
         >
           <div className="hero-copy">
             <span
@@ -214,6 +225,25 @@ export default function ShopHomePage({ data, slug, navigate }) {
               {settings.openingHours || 'Opening hours'}
             </p>
 
+            {enhancedProfile && businessProfile.business_hours && Object.keys(businessProfile.business_hours).length > 0 && (
+              <div className="business-public-hours" style={{ display: 'grid', gap: 6, margin: '10px 0' }}>
+                {['monday','tuesday','wednesday','thursday','friday','saturday','sunday'].map(day => {
+                  const hours = businessProfile.business_hours[day];
+                  if (!hours) return null;
+                  return (
+                    <div key={day} style={{ display: 'flex', justifyContent: 'space-between', gap: 18, fontSize: 13 }}>
+                      <strong>{day.charAt(0).toUpperCase() + day.slice(1)}</strong>
+                      <span>{hours.closed ? 'Closed' : `${hours.open || ''} – ${hours.close || ''}`}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {enhancedProfile && businessProfile.business_email && (
+              <p><Mail />{businessProfile.business_email}</p>
+            )}
+
             <p>
               <Phone />
               {settings.phone ||
@@ -245,6 +275,29 @@ export default function ShopHomePage({ data, slug, navigate }) {
           </div>
         </section>
       </main>
+
+      {enhancedProfile && (businessProfile.gallery?.length > 0 || businessProfile.instagram_url || businessProfile.facebook_url || businessProfile.youtube_url || businessProfile.linkedin_url) && (
+        <section className="section" aria-label="Business photos and social links">
+          {businessProfile.gallery?.length > 0 && (
+            <>
+              <div className="sectionhead"><div><span className="eyebrow">INSIDE OUR BUSINESS</span><h2>Gallery</h2></div></div>
+              <div className="services">
+                {businessProfile.gallery.slice(0, 12).map((url, index) => (
+                  <a className="service" href={url} target="_blank" rel="noopener noreferrer" key={`${url}-${index}`}>
+                    <img src={url} alt={`${name} gallery ${index + 1}`} loading="lazy" style={{ width: '100%', height: 190, objectFit: 'cover', borderRadius: 10 }} />
+                  </a>
+                ))}
+              </div>
+            </>
+          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 18 }}>
+            {[['Instagram', businessProfile.instagram_url], ['Facebook', businessProfile.facebook_url], ['YouTube', businessProfile.youtube_url], ['LinkedIn', businessProfile.linkedin_url]].filter(([, url]) => url).map(([label, url]) => (
+              <a className="adminlink" href={url} target="_blank" rel="noopener noreferrer" key={label}>{label} ↗</a>
+            ))}
+            {businessProfile.website_url && <a className="adminlink" href={businessProfile.website_url} target="_blank" rel="noopener noreferrer">Website ↗</a>}
+          </div>
+        </section>
+      )}
 
       <footer>
         &#169; {new Date().getFullYear()} {name}

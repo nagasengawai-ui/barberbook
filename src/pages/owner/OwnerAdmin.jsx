@@ -38,6 +38,7 @@ import BookingNotifications from '@/features/notifications/BookingNotifications.
 import OwnerOperations from '@/features/operations/OwnerOperations.jsx';
 import StaffAdvanced from '@/features/staff/StaffAdvanced.jsx';
 import UniversalBusiness from '@/features/universal/UniversalBusiness.jsx';
+import OwnerProfileManager from '@/features/business-profile/OwnerProfileManager.jsx';
 import OwnerAuth from './components/OwnerAuth.jsx';
 import OwnerBookings from './components/OwnerBookings.jsx';
 import OwnerCatalog from './components/OwnerCatalog.jsx';
@@ -85,6 +86,7 @@ const NAV_GROUPS = [
       { id: 'services', label: 'Services', icon: Scissors },
       { id: 'addons', label: 'Add-ons', icon: PlusCircle },
       { id: 'business', label: 'Business Setup', icon: Briefcase },
+      { id: 'profile', label: 'Owner & Business Profile', icon: UserCheck },
       { id: 'subscription', label: 'Subscription', icon: CreditCard },
       { id: 'settings', label: 'Settings', icon: Settings },
     ],
@@ -977,6 +979,10 @@ export default function OwnerAdmin() {
           {section === 'notifications' && <BookingNotifications token={token} />}
           {section === 'loyalty-rewards' && <LoyaltyRewards token={token} />}
           {section === 'business' && <UniversalBusiness token={token} />}
+          {section === 'profile' && <OwnerProfileManager token={token} onSaved={(profile) => {
+            setUser((current) => current ? { ...current, name: profile.owner?.name || current.name } : current);
+            setNotice('Owner and business profile updated successfully.');
+          }} />}
 
           {section === 'bookings' && (
             <OwnerBookings

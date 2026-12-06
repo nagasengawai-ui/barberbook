@@ -1,14 +1,15 @@
-import crypto from 'node:crypto';
+﻿import crypto from 'node:crypto';
 import { razorpay } from '../config/razorpay.js';
 import { query, transaction } from '../db/index.js';
 import { asyncRoute, httpError } from '../middleware/asyncRoute.js';
+import { optionalAuthenticateCustomer } from '../middleware/customerAuth.js';
 import { paymentLimiter, publicLimiter } from '../middleware/rateLimiters.js';
 import { enqueueBookingNotifications } from '../services/bookingNotificationEngine.js';
 import { checkSubscription } from '../services/subscriptionService.js';
 import { isUuid, validDateTime, validEmail, validPhone, validPrice } from '../utils/validation.js';
 
 export function registerBookingRoutes(app) {
-  app.post('/api/bookings', publicLimiter, asyncRoute(async (req, res) => {
+  app.post('/api/bookings', publicLimiter, optionalAuthenticateCustomer, asyncRoute(async (req, res) => {
     const {
       slug,
       serviceId,
@@ -376,11 +377,11 @@ export function registerBookingRoutes(app) {
           payment_status, status, addons_json,
           branch_id, resource_id, staff_id,
           appointment_end_time, buffer_minutes,
-          booking_source, custom_answers
+          booking_source, custom_answers, customer_id
         ) VALUES (
           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
           $12,'pending','pending',$13::jsonb,
-          $14,$15,$16,$17,$18,'public',$19::jsonb
+          $14,$15,$16,$17,$18,'public',$19::jsonb,$20
         )
         RETURNING id, booking_date, booking_time,
           customer_name, service_name, total, booking_fee, status`,
@@ -403,7 +404,8 @@ export function registerBookingRoutes(app) {
           staffId || null,
           appointmentEndTime,
           bufferMinutes,
-          JSON.stringify(customAnswers)
+          JSON.stringify(customAnswers),
+          req.customer?.id || null
         ]
       );
 
@@ -568,7 +570,7 @@ export function registerBookingRoutes(app) {
 
       if (!Number.isInteger(amount) || amount < 100) {
         return res.status(400).json({
-          error: 'Booking fee must be at least ₹1 for online payment'
+          error: 'Booking fee must be at least â‚¹1 for online payment'
         });
       }
 
@@ -734,3 +736,5 @@ export function registerBookingRoutes(app) {
     res.json(result.rows[0]);
   }));
 }
+
+
