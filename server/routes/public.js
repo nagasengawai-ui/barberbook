@@ -92,9 +92,15 @@ export function registerPublicRoutes(app) {
         [shop.id]
       ),
       query(
-        `SELECT business_type, industry, display_name, description
-         FROM business_profiles
-         WHERE tenant_id = $1`,
+        `SELECT bp.business_type, bp.industry, bp.display_name, bp.description, bp.currency,
+                pub.cover_url, pub.website_url, pub.business_email, pub.whatsapp_number,
+                pub.established_year, pub.locality, pub.city, pub.state, pub.country,
+                pub.postal_code, pub.maps_url, pub.instagram_url, pub.facebook_url,
+                pub.youtube_url, pub.linkedin_url, pub.x_url, pub.business_hours,
+                pub.gallery, pub.profile_visibility
+         FROM business_profiles bp
+         LEFT JOIN business_public_profiles pub ON pub.tenant_id = bp.tenant_id
+         WHERE bp.tenant_id = $1`,
         [shop.id]
       )
     ]);
@@ -344,6 +350,182 @@ export function registerPublicRoutes(app) {
           resourceId: resourceId || null
         },
         slots
+      });
+    })
+  );
+  // Public marketplace business directory
+  app.get(
+    '/api/marketplace/businesses',
+    publicLimiter,
+    asyncRoute(async (req, res) => {
+      const {
+        q = '',
+        category = '',
+        city = '',
+        state = '',
+        country = '',
+        page: pageInput = '1',
+        limit: limitInput = '12',
+        sort = 'newest'
+      } = req.query;
+
+      const page = Math.max(1, Number.parseInt(pageInput, 10) || 1);
+      const limit = Math.min(50, Math.max(1, Number.parseInt(limitInput, 10) || 12));
+      const offset = (page - 1) * limit;
+
+      const values = [];
+      const filters = [];
+
+      const addValue = (value) => {
+        values.push(value);
+        return `$${values.length}`;
+      };
+
+      if (String(q).trim()) {
+        const p = addValue(`%${String(q).trim()}%`);
+        filters.push(`(
+          t.name ILIKE ${p}
+          OR COALESCE(bp.display_name, '') ILIKE ${p}
+          OR COALESCE(bp.description, '') ILIKE ${p}
+          OR COALESCE(bp.business_type, '') ILIKE ${p}
+          OR COALESCE(bp.industry, '') ILIKE ${p}
+          OR COALESCE(t.address, '') ILIKE ${p}
+          OR COALESCE(branch.city, '') ILIKE ${p}
+        )`);
+      }
+
+      if (String(category).trim()) {
+        const p = addValue(String(category).trim());
+        filters.push(`(
+          LOWER(COALESCE(bp.business_type, '')) = LOWER(${p})
+          OR LOWER(COALESCE(bp.industry, '')) = LOWER(${p})
+        )`);
+      }
+
+      if (String(city).trim()) {
+        const p = addValue(`%${String(city).trim()}%`);
+        filters.push(`COALESCE(branch.city, '') ILIKE ${p}`);
+      }
+
+      if (String(state).trim()) {
+        const p = addValue(`%${String(state).trim()}%`);
+        filters.push(`COALESCE(branch.state, '') ILIKE ${p}`);
+      }
+
+      if (String(country).trim()) {
+        const p = addValue(String(country).trim());
+        filters.push(`LOWER(COALESCE(branch.country, 'IN')) = LOWER(${p})`);
+      }
+
+      const whereClause = [
+        "t.status = 'active'",
+        ...filters
+      ].join(' AND ');
+
+      const fromClause = `
+        FROM tenants t
+        LEFT JOIN business_profiles bp
+          ON bp.tenant_id = t.id
+        LEFT JOIN business_public_profiles pub
+          ON pub.tenant_id = t.id
+        LEFT JOIN LATERAL (
+          SELECT city, state, country, address
+          FROM business_branches
+          WHERE tenant_id = t.id AND active = TRUE
+          ORDER BY is_default DESC, name ASC
+          LIMIT 1
+        ) branch ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT
+            u.name AS owner_name,
+            opd.avatar_url AS owner_avatar_url,
+            opd.designation AS owner_designation
+          FROM users u
+          LEFT JOIN owner_profile_details opd
+            ON opd.user_id = u.id
+            AND opd.tenant_id = u.tenant_id
+          WHERE u.tenant_id = t.id
+            AND u.role = 'owner'
+            AND u.active = TRUE
+          ORDER BY u.created_at ASC
+          LIMIT 1
+        ) owner ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT
+            ROUND(AVG(r.rating)::numeric, 1) AS average_rating,
+            COUNT(*)::int AS review_count
+          FROM customer_reviews r
+          WHERE r.tenant_id = t.id
+            AND r.status = 'approved'
+        ) review_summary ON TRUE
+        WHERE ${whereClause}
+      `;
+
+      const orderBy = sort === 'name'
+        ? 'LOWER(COALESCE(bp.display_name, t.name)) ASC'
+        : 't.created_at DESC';
+
+      const countResult = await query(
+        `SELECT COUNT(*)::int AS total ${fromClause}`,
+        values
+      );
+
+      const listValues = [...values, limit, offset];
+
+      const businessesResult = await query(
+        `
+          SELECT
+            t.id,
+            t.name,
+            t.slug,
+            t.phone,
+            COALESCE(branch.address, t.address) AS address,
+            t.logo_url,
+
+            pub.cover_url,
+            t.created_at,
+            owner.owner_name,
+            owner.owner_avatar_url,
+            owner.owner_designation,
+            review_summary.average_rating,
+            review_summary.review_count,
+            COALESCE(NULLIF(bp.display_name, ''), t.name) AS display_name,
+            bp.business_type,
+            bp.industry,
+            bp.description,
+            branch.city,
+            branch.state,
+            COALESCE(branch.country, 'IN') AS country,
+            (
+              SELECT COUNT(*)::int
+              FROM services s
+              WHERE s.tenant_id = t.id AND s.active = TRUE
+            ) AS service_count,
+            (
+              SELECT MIN(s.price)
+              FROM services s
+              WHERE s.tenant_id = t.id AND s.active = TRUE
+            ) AS starting_price
+          ${fromClause}
+          ORDER BY ${orderBy}
+          LIMIT $${listValues.length - 1}
+          OFFSET $${listValues.length}
+        `,
+        listValues
+      );
+
+      const total = Number(countResult.rows[0]?.total || 0);
+
+      res.json({
+        businesses: businessesResult.rows,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+          hasNextPage: offset + businessesResult.rows.length < total,
+          hasPreviousPage: page > 1
+        }
       });
     })
   );
