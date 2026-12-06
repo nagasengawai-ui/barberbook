@@ -1,0 +1,22 @@
+﻿import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { transaction, closeDatabase } from '../index.js';
+
+const sql = fs.readFileSync(
+  fileURLToPath(new URL('./marketplace-customer-accounts.sql', import.meta.url)),
+  'utf8'
+);
+
+try {
+  await transaction(async client => {
+    await client.query(sql);
+  });
+
+  console.log('Marketplace customer accounts migration: PASS');
+} catch (error) {
+  console.error('Marketplace customer accounts migration: FAILED');
+  console.error(error.message);
+  process.exitCode = 1;
+} finally {
+  await closeDatabase();
+}
