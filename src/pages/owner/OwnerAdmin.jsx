@@ -105,6 +105,7 @@ export default function OwnerAdmin() {
   const [ownerNameInput, setOwnerNameInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [user, setUser] = useState(null);
+  const [isNewRegistration, setIsNewRegistration] = useState(false);
 
   const [dashboard, setDashboard] = useState(null);
   const [bookings, setBookings] = useState([]);
@@ -364,7 +365,8 @@ export default function OwnerAdmin() {
         onboardingCompleted: false
       });
       setOnboardingStep(1);
-      setSection(data.subscription?.active ? 'onboarding' : 'subscription');
+      setIsNewRegistration(true);
+      setSection(data.subscription?.active ? 'profile-setup' : 'subscription');
       setToken(data.token);
       setPassword('');
 
@@ -420,7 +422,8 @@ export default function OwnerAdmin() {
             setSubscription(accountData.subscription || null);
             setNotice('Payment successful! Your subscription is active.');
             pushToast('Subscription activated successfully.');
-            setSection('subscription');
+            setSection(isNewRegistration ? 'profile-setup' : 'subscription');
+            setIsNewRegistration(false);
           } catch (err) {
             setError(`Payment verification failed: ${err.message}`);
             pushToast(err.message, 'error');
@@ -831,7 +834,7 @@ export default function OwnerAdmin() {
 
   return (
     <div className="oa-layout">
-      {section !== 'onboarding' && (
+      {!['onboarding', 'profile-setup'].includes(section) && (
         <>
           <div
             className={`oa-sidebar-backdrop ${mobileMenuOpen ? 'open' : ''}`}
@@ -893,7 +896,7 @@ export default function OwnerAdmin() {
       )}
 
       <div className="oa-main-wrap">
-        {section !== 'onboarding' && (
+        {!['onboarding', 'profile-setup'].includes(section) && (
           <header className="oa-topbar">
             <div className="oa-topbar-left">
               <button
@@ -932,10 +935,34 @@ export default function OwnerAdmin() {
 
         <main
           className="oa-main"
-          style={section === 'onboarding' ? { maxWidth: 880 } : undefined}
+          style={['onboarding', 'profile-setup'].includes(section) ? { maxWidth: section === 'onboarding' ? 880 : 1180 } : undefined}
         >
           {error && <div className="oa-alert error" role="alert">{error}</div>}
           {notice && <div className="oa-alert success" role="status">{notice}</div>}
+
+          {section === 'profile-setup' && (
+            <OwnerProfileManager
+              token={token}
+              onSaved={(profile) => {
+                setUser((current) => current ? {
+                  ...current,
+                  name: profile.owner?.name || current.name
+                } : current);
+
+                setSettings((current) => ({
+                  ...current,
+                  shopName: profile.tenant?.name || current.shopName,
+                  phone: profile.tenant?.phone || current.phone,
+                  whatsapp: profile.business?.whatsapp_number || profile.tenant?.phone || current.whatsapp,
+                  address: profile.tenant?.address || current.address
+                }));
+
+                setSection('onboarding');
+                setIsNewRegistration(false);
+                setNotice('Business profile saved. Complete your business setup.');
+              }}
+            />
+          )}
 
           {section === 'onboarding' && (
             <OwnerOnboarding
