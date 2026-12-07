@@ -151,6 +151,101 @@ export function registerOwnerProfileRoutes(app, { authenticate, requireTenant, c
     })
   );
 
+
+  // Dedicated merchant UPI QR upload endpoint.
+  const qrUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 2 * 1024 * 1024 },
+    fileFilter(req, file, callback) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+        const error = new Error('UPI QR must be a JPEG, PNG or WebP image under 2 MB');
+        error.status = 400;
+        return callback(error);
+      }
+      callback(null, true);
+    }
+  });
+
+  app.post(
+    '/api/owner/profile/upi-qr',
+    ...guard,
+    (req, res, next) => {
+      qrUpload.single('file')(req, res, error => {
+        if (error) {
+          return res.status(error.status || 400).json({
+            error: error.message || 'UPI QR upload failed'
+          });
+        }
+        next();
+      });
+    },
+    asyncRoute(async (req, res) => {
+      if (!req.file) {
+        return res.status(400).json({ error: 'Please select your UPI QR image' });
+      }
+
+      const buffer = req.file.buffer;
+      const mime = req.file.mimetype;
+
+      const isPng = buffer.length >= 8 &&
+        buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+      const isJpeg = buffer.length >= 3 &&
+        buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      const isWebp = buffer.length >= 12 &&
+        buffer.toString('ascii', 0, 4) === 'RIFF' &&
+        buffer.toString('ascii', 8, 12) === 'WEBP';
+
+      if (
+        (mime === 'image/png' && !isPng) ||
+        (mime === 'image/jpeg' && !isJpeg) ||
+        (mime === 'image/webp' && !isWebp)
+      ) {
+        return res.status(400).json({ error: 'The selected file is not a valid image' });
+      }
+
+      const supabaseUrl = process.env.SUPABASE_URL;
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+      if (!supabaseUrl || !serviceKey) {
+        return res.status(503).json({ error: 'Image storage is not configured' });
+      }
+
+      const supabase = createClient(supabaseUrl, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+
+      const extension = {
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp'
+      }[mime];
+
+      const objectPath = `${req.auth.tenantId}/upi-qr/${randomUUID()}.${extension}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('business-media')
+        .upload(objectPath, buffer, {
+          contentType: mime,
+          cacheControl: '31536000',
+          upsert: false
+        });
+
+      if (uploadError) {
+        console.error('[UPI QR upload]', uploadError.message);
+        return res.status(502).json({ error: 'UPI QR upload failed. Please try again.' });
+      }
+
+      const { data } = supabase.storage
+        .from('business-media')
+        .getPublicUrl(objectPath);
+
+      return res.status(201).json({
+        success: true,
+        url: data.publicUrl
+      });
+    })
+  );
+
   app.get('/api/owner/profile', ...guard, asyncRoute(async (req, res) => {
     const tenantId = req.auth.tenantId;
     const userId = req.auth.sub;

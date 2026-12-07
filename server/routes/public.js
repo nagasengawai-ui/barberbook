@@ -105,10 +105,28 @@ export function registerPublicRoutes(app) {
       )
     ]);
 
+    const storedSettings = settingsResult.rows[0]?.settings || {};
+    const publicSettings = Object.fromEntries(
+      [
+        'shopName',
+        'logoImage',
+        'tagline',
+        'address',
+        'phone',
+        'whatsapp',
+        'openingHours',
+        'paymentMode',
+        'bookingFee',
+        'upiId',
+        'upiQrUrl'
+      ]
+        .filter(key => Object.hasOwn(storedSettings, key))
+        .map(key => [key, storedSettings[key]])
+    );
     res.json({
       shop,
       businessProfile: businessProfileResult.rows[0] || null,
-      settings: settingsResult.rows[0]?.settings || {},
+      settings: publicSettings,
       services: servicesResult.rows,
       addons: addonsResult.rows,
       branches: branchesResult.rows,

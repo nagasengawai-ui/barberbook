@@ -49,17 +49,34 @@ export default function BookingPage({ data, slug, navigate }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [booking, setBooking] = useState(null);
+  const [bookingAccessToken, setBookingAccessToken] = useState('');
   const [paymentMessage, setPaymentMessage] = useState('');
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(() => {
     const mode = settings.paymentMode || 'both';
-    if (mode === 'both' || mode === 'upi') return 'razorpay';
+    if (mode === 'upi') return 'upi';
     if (mode === 'shop') return 'pay_at_shop';
-    return mode;
+    if (mode === 'razorpay') return 'razorpay';
+    return 'razorpay';
   });
 
   const [upiReference, setUpiReference] = useState('');
   const [upiSubmitted, setUpiSubmitted] = useState(false);
+  const [upiCopyMessage, setUpiCopyMessage] = useState('');
+
+  const copyUpiId = async () => {
+    if (!settings.upiId) return;
+
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard access is unavailable in this browser.');
+      }
+      await navigator.clipboard.writeText(settings.upiId);
+      setUpiCopyMessage('UPI ID copied.');
+    } catch {
+      setUpiCopyMessage('Please copy the UPI ID manually.');
+    }
+  };
 
   const branches = data.branches || [];
   const allStaff = data.staff || [];
@@ -89,7 +106,7 @@ export default function BookingPage({ data, slug, navigate }) {
     : '';
 
   const bookingFee = Number(settings.bookingFee ?? 50);
-  const paymentMode = settings.paymentMode === 'upi' ? 'both' : (settings.paymentMode || 'both');
+  const paymentMode = settings.paymentMode || 'both';
 
   const update = (key, value) => {
     setForm(previous => ({
@@ -296,6 +313,11 @@ export default function BookingPage({ data, slug, navigate }) {
       return;
     }
 
+    if (!bookingAccessToken || !booking?.id) {
+      setError('Booking payment session is missing. Please contact the shop before retrying.');
+      return;
+    }
+
     setBusy(true);
 
     try {
@@ -303,6 +325,9 @@ export default function BookingPage({ data, slug, navigate }) {
         `/api/bookings/${booking.id}/submit-upi-reference`,
         {
           method: 'POST',
+          headers: {
+            Authorization: `Bearer ${bookingAccessToken}`
+          },
           body: JSON.stringify({
             transactionId: upiReference.trim()
           })
@@ -405,6 +430,7 @@ export default function BookingPage({ data, slug, navigate }) {
       });
 
       setBooking(result.booking);
+      setBookingAccessToken(result.bookingAccessToken || '');
       sessionStorage.setItem('bb_last_shop_slug', slug);
       setBusy(false);
 
@@ -480,7 +506,45 @@ export default function BookingPage({ data, slug, navigate }) {
             {selectedPaymentMethod === 'upi' && (
               <div className="upi-payment">
                 <h3>Pay directly using UPI</h3>
+                <p className="fineprint">
+                  Before paying, verify that the recipient name matches this shop
+                  and enter the exact booking fee shown below. The uploaded QR may
+                  not prefill the amount. Do not proceed if the recipient details differ.
+                </p>
+
+                {settings.upiQrUrl && (
+                  <div style={{ margin: '16px 0', textAlign: 'center' }}>
+                    <img
+                      src={settings.upiQrUrl}
+                      alt="Shop UPI payment QR code"
+                      style={{
+                        display: 'block',
+                        width: 260,
+                        maxWidth: '100%',
+                        height: 'auto',
+                        margin: '0 auto',
+                        padding: 12,
+                        background: '#fff',
+                        borderRadius: 12,
+                        border: '1px solid #ddd'
+                      }}
+                    />
+                    <p className="fineprint">
+                      Scan this QR using your UPI app.
+                    </p>
+                  </div>
+                )}
                 <p>UPI ID: <b>{settings.upiId || 'Contact the shop'}</b></p>
+                {settings.upiId && (
+                  <button
+                    type="button"
+                    className="btn outline"
+                    onClick={copyUpiId}
+                  >
+                    Copy UPI ID
+                  </button>
+                )}
+                {upiCopyMessage && <p className="fineprint">{upiCopyMessage}</p>}
                 <p>Exact amount: <b>{money(booking.booking_fee)}</b></p>
 
                 {settings.upiId && (
@@ -1075,6 +1139,7 @@ export default function BookingPage({ data, slug, navigate }) {
                     onChange={event => setSelectedPaymentMethod(event.target.value)}
                   >
                     <option value="razorpay">Razorpay (Online Payment)</option>
+                    <option value="upi">Direct UPI to Shop</option>
                     <option value="pay_at_shop">Pay at Shop (Cash / UPI)</option>
                   </select>
                 </label>
@@ -1106,7 +1171,23 @@ export default function BookingPage({ data, slug, navigate }) {
                   </p>
                 </div>
 
-                <div className="qrplaceholder">
+                {selectedPaymentMethod === 'upi' && settings.upiQrUrl ? (
+                  <img
+                    src={settings.upiQrUrl}
+                    alt="Shop UPI payment QR preview"
+                    style={{
+                      display: 'block',
+                      width: 150,
+                      maxWidth: '100%',
+                      height: 'auto',
+                      padding: 8,
+                      background: '#fff',
+                      borderRadius: 10,
+                      border: '1px solid #ddd'
+                    }}
+                  />
+                ) : (
+                  <div className="qrplaceholder">
                   <span style={{ fontSize: 18, fontWeight: 700 }}>
                     {selectedPaymentMethod === 'pay_at_shop' ? 'SHOP' : 'INR'}
                   </span>
@@ -1115,7 +1196,8 @@ export default function BookingPage({ data, slug, navigate }) {
                     : selectedPaymentMethod === 'upi'
                       ? 'DIRECT UPI'
                       : 'ONLINE PAYMENT'}
-                </div>
+                  </div>
+                )}
               </div>
 
               <button

@@ -1,4 +1,6 @@
-﻿import crypto from 'node:crypto';
+import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import { JWT_SECRET } from '../config/env.js';
 import { razorpay } from '../config/razorpay.js';
 import { query, transaction } from '../db/index.js';
 import { asyncRoute, httpError } from '../middleware/asyncRoute.js';
@@ -234,14 +236,14 @@ export function registerBookingRoutes(app) {
         throw new Error('Invalid shop booking fee configuration');
       }
 
-      const paymentMode = settings.paymentMode === 'upi' ? 'both' : (settings.paymentMode || 'both');
+      const paymentMode = settings.paymentMode || 'both';
       const selectedPaymentMethod = String(paymentMethod || '').trim();
 
       const allowedMethods = {
         razorpay: ['razorpay'],
         upi: ['upi'],
         shop: ['pay_at_shop'],
-        both: ['razorpay', 'pay_at_shop']
+        both: ['razorpay', 'upi', 'pay_at_shop']
       };
 
       if (!allowedMethods[paymentMode]) {
@@ -259,6 +261,15 @@ export function registerBookingRoutes(app) {
             ? 'Please select a valid payment method'
             : 'Selected payment method is not enabled by this shop'
         );
+      }
+
+      if (
+        finalPaymentMethod === 'upi' &&
+        !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(
+          String(settings.upiId || '').trim()
+        )
+      ) {
+        throw httpError(400, 'This shop has not configured a valid UPI ID');
       }
 
       const maxPerSlot = Math.min(20, Math.max(1, Number(settings.maxBookingsPerSlot || 3)));
@@ -409,15 +420,34 @@ export function registerBookingRoutes(app) {
         ]
       );
 
-      return inserted.rows[0];
+      return { ...inserted.rows[0], payment_method: finalPaymentMethod };
     });
 
     enqueueBookingNotifications(result.id, 'booking_confirmation')
       .catch(error => console.error('[Booking confirmation queue]', error.message));
 
+    const bookingAccessToken = result.payment_method === 'upi'
+      ? jwt.sign(
+          {
+            sub: result.id,
+            bookingId: result.id,
+            tenantId,
+            tokenType: 'booking_upi'
+          },
+          JWT_SECRET,
+          {
+            algorithm: 'HS256',
+            issuer: 'barberbook',
+            audience: 'barberbook-booking-upi',
+            expiresIn: '7d'
+          }
+        )
+      : null;
+
     res.status(201).json({
       message: 'Booking created successfully',
-      booking: result
+      booking: result,
+      ...(bookingAccessToken ? { bookingAccessToken } : {})
     });
   }));
 
@@ -425,6 +455,42 @@ export function registerBookingRoutes(app) {
     '/api/bookings/:id/submit-upi-reference',
     publicLimiter,
     asyncRoute(async (req, res) => {
+      const authHeader = req.headers.authorization || '';
+      const accessToken = authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7)
+        : null;
+
+      if (!accessToken) {
+        return res.status(401).json({
+          error: 'Booking payment authorization required'
+        });
+      }
+
+      let tokenPayload;
+
+      try {
+        tokenPayload = jwt.verify(accessToken, JWT_SECRET, {
+          algorithms: ['HS256'],
+          issuer: 'barberbook',
+          audience: 'barberbook-booking-upi'
+        });
+      } catch {
+        return res.status(401).json({
+          error: 'Invalid or expired booking payment authorization'
+        });
+      }
+
+      if (
+        tokenPayload.tokenType !== 'booking_upi' ||
+        tokenPayload.bookingId !== req.params.id ||
+        tokenPayload.sub !== req.params.id ||
+        !tokenPayload.tenantId
+      ) {
+        return res.status(403).json({
+          error: 'This payment authorization does not match the booking'
+        });
+      }
+
       const reference = String(req.body?.transactionId || '').trim();
 
       if (!/^[A-Za-z0-9-]{6,40}$/.test(reference)) {
@@ -449,6 +515,13 @@ export function registerBookingRoutes(app) {
       }
 
       const booking = result.rows[0];
+
+      if (booking.tenant_id !== tokenPayload.tenantId) {
+        return res.status(403).json({
+          error: 'Booking payment authorization mismatch'
+        });
+      }
+
       const settings = booking.settings || {};
       const mode = settings.paymentMode || 'upi';
 
@@ -491,7 +564,7 @@ export function registerBookingRoutes(app) {
              updated_at = NOW()
          WHERE id = $1
            AND payment_method = 'upi'
-           AND payment_status <> 'paid'`,
+           AND payment_status = 'pending'`,
         [booking.id, reference]
       );
 

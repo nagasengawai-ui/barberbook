@@ -23,6 +23,7 @@ export function registerAdminSettingsRoutes(app) {
       'openingHours',
       'onboardingCompleted',
       'upiId',
+      'upiQrUrl',
       'bookingFee',
       'paymentMode',
       'maxBookingsPerSlot',
@@ -100,6 +101,18 @@ export function registerAdminSettingsRoutes(app) {
 
     if (settings.upiId) {
       settings.upiId = String(settings.upiId).trim();
+    }
+
+    if (Object.hasOwn(settings, 'upiQrUrl')) {
+      const qrUrl = String(settings.upiQrUrl || '').trim();
+      const storageBase =
+        `${String(process.env.SUPABASE_URL || '').replace(/\/+$/, '')}/storage/v1/object/public/business-media/${req.auth.tenantId}/upi-qr/`;
+
+      if (qrUrl && (!storageBase.startsWith('https://') || !qrUrl.startsWith(storageBase))) {
+        return res.status(400).json({ error: 'Invalid UPI QR image URL' });
+      }
+
+      settings.upiQrUrl = qrUrl;
     }
 
     if (settings.gstEnabled === true) {

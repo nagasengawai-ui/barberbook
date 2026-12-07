@@ -1078,6 +1078,7 @@ export default function OwnerAdmin() {
               setSettings={setSettings}
               loading={loading}
               onSave={saveSettings}
+              token={token}
             />
           )}
 

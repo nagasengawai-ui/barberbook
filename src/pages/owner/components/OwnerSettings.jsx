@@ -1,13 +1,58 @@
 import React from 'react';
+import { apiRequest } from '../../../config/api.js';
 
 export default function OwnerSettings({
   settings,
   setSettings,
   loading,
   onSave,
+  token,
 }) {
   const updateField = (key, value) =>
     setSettings((current) => ({ ...current, [key]: value }));
+
+  const [qrUploading, setQrUploading] = React.useState(false);
+  const [qrError, setQrError] = React.useState('');
+
+  const uploadUpiQr = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+
+    if (!file) return;
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setQrError('Please select a JPG, PNG or WebP image.');
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setQrError('QR image must be smaller than 2 MB.');
+      return;
+    }
+
+    setQrUploading(true);
+    setQrError('');
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const result = await apiRequest('/owner/profile/upi-qr', token, {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!result.url) {
+        throw new Error('Upload succeeded but QR URL was not returned.');
+      }
+
+      updateField('upiQrUrl', result.url);
+    } catch (error) {
+      setQrError(error.message || 'Unable to upload QR image.');
+    } finally {
+      setQrUploading(false);
+    }
+  };
 
   return (
     <section className="oa-panel">
@@ -106,7 +151,7 @@ export default function OwnerSettings({
             <option value="razorpay">Razorpay</option>
             <option value="upi">Direct UPI / QR</option>
             <option value="shop">Pay at Shop</option>
-            <option value="both">Razorpay + Direct UPI</option>
+            <option value="both">Razorpay + Direct UPI + Pay at Shop</option>
           </select>
         </label>
 
@@ -121,6 +166,59 @@ export default function OwnerSettings({
               required
             />
           </label>
+        )}
+
+        {['upi', 'both'].includes(settings.paymentMode || 'upi') && (
+          <div className="oa-gst-settings" style={{ gridColumn: '1 / -1' }}>
+            <h3>Customer UPI QR Code</h3>
+            <p className="oa-muted">
+              Upload your shop's official UPI QR code. Customers can scan it to pay the booking fee directly to your UPI account.
+            </p>
+
+            {settings.upiQrUrl && (
+              <div style={{ marginBottom: 16 }}>
+                <img
+                  src={settings.upiQrUrl}
+                  alt="Shop UPI payment QR code"
+                  style={{
+                    display: 'block',
+                    width: 220,
+                    maxWidth: '100%',
+                    height: 'auto',
+                    background: '#fff',
+                    padding: 12,
+                    borderRadius: 8,
+                    border: '1px solid #ddd'
+                  }}
+                />
+                <button
+                  type="button"
+                  className="saas-btn"
+                  onClick={() => updateField('upiQrUrl', '')}
+                  style={{ marginTop: 10 }}
+                >
+                  Remove QR
+                </button>
+              </div>
+            )}
+
+            <label>
+              {settings.upiQrUrl ? 'Replace UPI QR image' : 'Upload UPI QR image'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={uploadUpiQr}
+                disabled={qrUploading}
+              />
+            </label>
+
+            {qrUploading && <p className="oa-muted">Uploading QR image...</p>}
+            {qrError && <p role="alert" style={{ color: '#c0392b' }}>{qrError}</p>}
+
+            <p className="oa-muted">
+              Accepted formats: JPG, PNG and WebP. Maximum size: 2 MB. Save Shop Settings after uploading or removing the QR.
+            </p>
+          </div>
         )}
 
         <div className="oa-gst-settings">

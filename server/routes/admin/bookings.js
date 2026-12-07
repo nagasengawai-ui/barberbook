@@ -1,4 +1,4 @@
-﻿import { query } from '../../db/index.js';
+import { query } from '../../db/index.js';
 import { asyncRoute } from '../../middleware/asyncRoute.js';
 import { tenantMemberGuard, tenantOwnerGuard } from '../../middleware/auth.js';
 import { enqueueBookingNotifications } from '../../services/bookingNotificationEngine.js';
@@ -124,6 +124,7 @@ export function registerAdminBookingRoutes(app) {
              updated_at = NOW()
          WHERE tenant_id = $1
            AND id = $2
+           AND payment_method = 'upi'
            AND payment_status = 'verification_pending'
          RETURNING id, payment_status, transaction_id,
                    payment_verified_at`,
