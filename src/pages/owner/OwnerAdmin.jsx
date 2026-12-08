@@ -138,6 +138,7 @@ export default function OwnerAdmin() {
   const [password, setPassword] = useState('');
   const [registerMode, setRegisterMode] = useState(false);
   const [shopNameInput, setShopNameInput] = useState('');
+  const [accountTypeInput, setAccountTypeInput] = useState('business');
   const [businessTypeInput, setBusinessTypeInput] = useState('');
   const [ownerNameInput, setOwnerNameInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
@@ -371,6 +372,7 @@ export default function OwnerAdmin() {
         method: 'POST',
         body: JSON.stringify({
           shopName: shopNameInput.trim(),
+          accountType: accountTypeInput,
           businessType: businessTypeInput,
           name: ownerNameInput.trim(),
           email: email.trim().toLowerCase(),
@@ -392,6 +394,7 @@ export default function OwnerAdmin() {
       setSubscription(data.subscription || null);
       setSettings({
         shopName: shopNameInput.trim(),
+        accountType: accountTypeInput,
         phone: phoneInput.trim(),
         whatsapp: phoneInput.trim(),
         openingHours: '10:00 AM - 9:00 PM',
@@ -584,6 +587,10 @@ export default function OwnerAdmin() {
       openingHours: String(settings.openingHours || '').trim(),
       paymentMode,
       upiId,
+      upiQrUrl: String(settings.upiQrUrl || '').trim(),
+      accountType: settings.accountType === 'individual_professional'
+        ? 'individual_professional'
+        : 'business',
       onboardingCompleted: true
     };
 
@@ -593,7 +600,7 @@ export default function OwnerAdmin() {
       return;
     }
 
-    if (!payload.address) {
+    if (!payload.address && payload.accountType !== 'individual_professional') {
       setError('Please enter your complete business address so customers can find you on Google Maps.');
       setOnboardingStep(2);
       return;
@@ -620,8 +627,16 @@ export default function OwnerAdmin() {
 
       setSettings(data.settings || { ...settings, ...payload });
       setSection('dashboard');
-      setNotice('Business setup completed. Your booking page is ready for customers.');
-      pushToast('Business setup completed!');
+      setNotice(
+        payload.accountType === 'individual_professional'
+          ? 'Professional setup completed. Your booking page is ready for clients.'
+          : 'Business setup completed. Your booking page is ready for customers.'
+      );
+      pushToast(
+        payload.accountType === 'individual_professional'
+          ? 'Professional setup completed!'
+          : 'Business setup completed!'
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -836,6 +851,8 @@ export default function OwnerAdmin() {
         setPassword={setPassword}
         shopNameInput={shopNameInput}
         setShopNameInput={setShopNameInput}
+        accountTypeInput={accountTypeInput}
+        setAccountTypeInput={setAccountTypeInput}
         businessTypeInput={businessTypeInput}
         setBusinessTypeInput={setBusinessTypeInput}
         ownerNameInput={ownerNameInput}
@@ -857,11 +874,13 @@ export default function OwnerAdmin() {
     user?.shop_name ||
     user?.tenant_name ||
     user?.name ||
-    'My Barber Shop';
+    'My Workspace';
   const currentNavItem = ALL_NAV_ITEMS.find((item) => item.id === section);
   const sectionTitle =
     section === 'onboarding'
-      ? 'Business Setup'
+      ? (settings.accountType === 'individual_professional'
+          ? 'Professional Setup'
+          : 'Business Setup')
       : currentNavItem?.label || section.charAt(0).toUpperCase() + section.slice(1);
   const avatarInitials = shopName
     .split(/\s+/)
@@ -885,7 +904,13 @@ export default function OwnerAdmin() {
                 </div>
                 <div>
                   <strong>Bookier</strong>
-                  <small>{user?.business_type === 'clinic' ? 'Clinic Workspace' : 'Business Workspace'}</small>
+                  <small>
+                    {settings.accountType === 'individual_professional'
+                      ? 'Professional Workspace'
+                      : user?.business_type === 'clinic'
+                        ? 'Clinic Workspace'
+                        : 'Business Workspace'}
+                  </small>
                 </div>
               </div>
               <button
@@ -1014,6 +1039,7 @@ export default function OwnerAdmin() {
             <OwnerOnboarding
               settings={settings}
               setSettings={setSettings}
+              token={token}
               onboardingStep={onboardingStep}
               setOnboardingStep={setOnboardingStep}
               loading={loading}

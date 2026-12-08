@@ -1,4 +1,5 @@
 import React from 'react';
+import { apiRequest } from '../../../config/api.js';
 
 export default function OwnerOnboarding({
   settings,
@@ -8,7 +9,57 @@ export default function OwnerOnboarding({
   loading,
   setError,
   onComplete,
+  token,
 }) {
+  const isIndividual = settings.accountType === 'individual_professional';
+  const [qrUploading, setQrUploading] = React.useState(false);
+  const [qrError, setQrError] = React.useState('');
+
+  const uploadUpiQr = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+
+    if (!file) return;
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setQrError('Please select a JPG, PNG or WebP image.');
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setQrError('QR image must be 2 MB or smaller.');
+      return;
+    }
+
+    setQrUploading(true);
+    setQrError('');
+    setError('');
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const result = await apiRequest('/owner/profile/upi-qr', token, {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!result.url) {
+        throw new Error('Upload succeeded but QR URL was not returned.');
+      }
+
+      setSettings((current) => ({
+        ...current,
+        upiQrUrl: result.url
+      }));
+    } catch (error) {
+      setQrError(error.message || 'Unable to upload QR image.');
+    } finally {
+      setQrUploading(false);
+    }
+  };
+
+
   const effectivePaymentMode =
     settings.paymentMode === 'both' && !String(settings.upiId || '').trim()
       ? 'shop'
@@ -19,9 +70,13 @@ export default function OwnerOnboarding({
       <div style={{ marginBottom: 22 }}>
         <p className="oa-eyebrow">Welcome to Bookier</p>
         <h1 style={{ fontSize: 24, fontWeight: 700, margin: '6px 0', letterSpacing: '-0.02em' }}>
-          Set up your business
+          {isIndividual ? 'Set up your professional profile' : 'Set up your business'}
         </h1>
-        <p className="oa-muted">Complete these steps to launch your online booking page.</p>
+        <p className="oa-muted">
+          {isIndividual
+            ? 'Complete these steps to launch your professional booking page.'
+            : 'Complete these steps to launch your online booking page.'}
+        </p>
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 24 }}>
@@ -46,16 +101,24 @@ export default function OwnerOnboarding({
       {onboardingStep === 1 && (
         <div className="oa-field-grid">
           <div>
-            <h2 style={{ margin: '0 0 4px' }}>Business details</h2>
-            <p className="oa-muted">How should customers identify your business?</p>
+            <h2 style={{ margin: '0 0 4px' }}>
+              {isIndividual ? 'Professional details' : 'Business details'}
+            </h2>
+            <p className="oa-muted">
+              {isIndividual
+                ? 'How should clients identify your professional practice?'
+                : 'How should customers identify your business?'}
+            </p>
           </div>
 
           <label className="oa-field">
-            Business name *
+            {isIndividual ? 'Professional / practice name *' : 'Business name *'}
             <input
               value={settings.shopName || ''}
               onChange={(e) => setSettings({ ...settings, shopName: e.target.value })}
-              placeholder="e.g. Fade & Blade Barbershop"
+              placeholder={isIndividual
+                ? 'e.g. Your Professional Practice'
+                : 'e.g. Fade & Blade Barbershop'}
             />
           </label>
 
@@ -73,22 +136,30 @@ export default function OwnerOnboarding({
       {onboardingStep === 2 && (
         <div className="oa-field-grid">
           <div>
-            <h2 style={{ margin: '0 0 4px' }}>Location and contact</h2>
-            <p className="oa-muted">Customers use this address to find your business on Google Maps.</p>
+            <h2 style={{ margin: '0 0 4px' }}>
+              {isIndividual ? 'Practice location and contact' : 'Location and contact'}
+            </h2>
+            <p className="oa-muted">
+              {isIndividual
+                ? 'Add your practice address if you meet clients at a fixed location. This is optional.'
+                : 'Customers use this address to find your business on Google Maps.'}
+            </p>
           </div>
 
           <label className="oa-field">
-            Complete business address *
+            {isIndividual ? 'Practice address (optional)' : 'Complete business address *'}
             <textarea
               rows={3}
               value={settings.address || ''}
               onChange={(e) => setSettings({ ...settings, address: e.target.value })}
-              placeholder="Shop/office number, building, street, area, city, state and PIN code"
+              placeholder={isIndividual
+                ? 'Office / practice address (optional)'
+                : 'Shop/office number, building, street, area, city, state and PIN code'}
             />
           </label>
 
           <label className="oa-field">
-            Contact phone
+            {isIndividual ? 'Professional contact phone' : 'Contact phone'}
             <input
               value={settings.phone || ''}
               onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
@@ -106,7 +177,7 @@ export default function OwnerOnboarding({
           </label>
 
           <label className="oa-field">
-            Opening hours
+            {isIndividual ? 'Availability hours' : 'Opening hours'}
             <input
               value={settings.openingHours || ''}
               onChange={(e) => setSettings({ ...settings, openingHours: e.target.value })}
@@ -124,12 +195,18 @@ export default function OwnerOnboarding({
           </div>
 
           <div style={{ padding: 16, background: 'var(--saas-bg)', border: '1px solid var(--saas-border)', borderRadius: 10, lineHeight: 1.8, fontSize: 13 }}>
-            <p style={{ margin: 0 }}><strong>Business:</strong> {settings.shopName || '-'}</p>
+            <p style={{ margin: 0 }}>
+              <strong>{isIndividual ? 'Professional / Practice:' : 'Business:'}</strong> {settings.shopName || '-'}
+            </p>
             <p style={{ margin: 0 }}><strong>Tagline:</strong> {settings.tagline || '-'}</p>
-            <p style={{ margin: 0 }}><strong>Address:</strong> {settings.address || '-'}</p>
+            <p style={{ margin: 0 }}>
+              <strong>{isIndividual ? 'Practice address:' : 'Address:'}</strong> {settings.address || (isIndividual ? 'Not provided' : '-')}
+            </p>
             <p style={{ margin: 0 }}><strong>Phone:</strong> {settings.phone || '-'}</p>
             <p style={{ margin: 0 }}><strong>WhatsApp:</strong> {settings.whatsapp || '-'}</p>
-            <p style={{ margin: 0 }}><strong>Opening hours:</strong> {settings.openingHours || '-'}</p>
+            <p style={{ margin: 0 }}>
+              <strong>{isIndividual ? 'Availability hours:' : 'Opening hours:'}</strong> {settings.openingHours || '-'}
+            </p>
           </div>
 
           <label className="oa-field">
@@ -147,7 +224,7 @@ export default function OwnerOnboarding({
 
           {['upi', 'both'].includes(effectivePaymentMode) && (
             <label className="oa-field">
-              Business UPI ID *
+              UPI ID *
               <input
                 type="text"
                 value={settings.upiId || ''}
@@ -155,6 +232,71 @@ export default function OwnerOnboarding({
                 placeholder="yourname@bank"
               />
             </label>
+          )}
+
+          {['upi', 'both'].includes(effectivePaymentMode) && (
+            <div className="oa-gst-settings" style={{ gridColumn: '1 / -1' }}>
+              <h3>Customer UPI QR Code</h3>
+              <p className="oa-muted">
+                Upload your official UPI QR code so customers can scan and pay directly.
+              </p>
+
+              {settings.upiQrUrl && (
+                <div style={{ marginBottom: 16 }}>
+                  <img
+                    src={settings.upiQrUrl}
+                    alt="Shop UPI payment QR code"
+                    style={{
+                      display: 'block',
+                      width: 220,
+                      maxWidth: '100%',
+                      height: 'auto',
+                      background: '#fff',
+                      padding: 12,
+                      borderRadius: 8,
+                      border: '1px solid #ddd'
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="saas-btn"
+                    disabled={qrUploading || loading}
+                    onClick={() => {
+                      setSettings((current) => ({
+                        ...current,
+                        upiQrUrl: ''
+                      }));
+                      setQrError('');
+                    }}
+                    style={{ marginTop: 10 }}
+                  >
+                    Remove QR
+                  </button>
+                </div>
+              )}
+
+              <label className="oa-field">
+                {settings.upiQrUrl ? 'Replace UPI QR image' : 'Upload UPI QR image (optional)'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={uploadUpiQr}
+                  disabled={qrUploading || loading}
+                />
+              </label>
+
+              {qrUploading && (
+                <p className="oa-muted">Uploading QR image...</p>
+              )}
+
+              {qrError && (
+                <p role="alert" style={{ color: '#c0392b' }}>{qrError}</p>
+              )}
+
+              <p className="oa-muted">
+                Accepted formats: JPG, PNG and WebP. Maximum size: 2 MB.
+              </p>
+            </div>
           )}
 
           <p className="oa-muted">After setup, add your services, prices and availability from the dashboard.</p>
@@ -181,7 +323,11 @@ export default function OwnerOnboarding({
                 setError('Please enter your business name.');
                 return;
               }
-              if (onboardingStep === 2 && !String(settings.address || '').trim()) {
+              if (
+                onboardingStep === 2 &&
+                !isIndividual &&
+                !String(settings.address || '').trim()
+              ) {
                 setError('Please enter your complete business address.');
                 return;
               }
@@ -195,9 +341,11 @@ export default function OwnerOnboarding({
             type="button"
             className="saas-btn saas-btn-primary"
             onClick={onComplete}
-            disabled={loading}
+            disabled={loading || qrUploading}
           >
-            {loading ? 'Saving...' : 'Complete Business Setup'}
+            {loading
+              ? 'Saving...'
+              : (isIndividual ? 'Complete Professional Setup' : 'Complete Business Setup')}
           </button>
         )}
       </div>
