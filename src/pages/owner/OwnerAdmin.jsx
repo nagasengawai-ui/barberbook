@@ -7,11 +7,13 @@ import {
   Calendar,
   CalendarPlus,
   CreditCard,
+  ExternalLink,
   LayoutDashboard,
   LogOut,
   Menu,
   Package,
   PlusCircle,
+  QrCode,
   Receipt,
   RefreshCw,
   Scissors,
@@ -33,6 +35,7 @@ import OwnerAdvanced from '@/features/advanced/OwnerAdvanced.jsx';
 import CustomerIntelligence from '@/features/customers/CustomerIntelligence.jsx';
 import FinanceCenter from '@/features/finance/FinanceCenter.jsx';
 import GrowthCenter from '@/features/growth/GrowthCenter.jsx';
+import ShareAndPromote from '@/features/share/ShareAndPromote.jsx';
 import LoyaltyRewards from '@/features/loyalty/LoyaltyRewards.jsx';
 import BookingNotifications from '@/features/notifications/BookingNotifications.jsx';
 import OwnerOperations from '@/features/operations/OwnerOperations.jsx';
@@ -76,6 +79,7 @@ const NAV_GROUPS = [
     label: 'Growth & Engagement',
     items: [
       { id: 'growth', label: 'Growth Center', icon: TrendingUp },
+      { id: 'share-promote', label: 'Share & Promote', icon: QrCode },
       { id: 'notifications', label: 'Notifications', icon: Bell },
       { id: 'loyalty-rewards', label: 'Loyalty Rewards', icon: Award },
     ],
@@ -97,6 +101,39 @@ const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export default function OwnerAdmin() {
   const [token, setToken] = useState(() => sessionStorage.getItem('owner_token') || '');
+  const [publicBookingUrl, setPublicBookingUrl] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    if (!token) {
+      setPublicBookingUrl('');
+      return () => {
+        active = false;
+      };
+    }
+
+    request('/owner/profile', token)
+      .then((profile) => {
+        const slug = profile?.tenant?.slug;
+
+        if (active && slug) {
+          setPublicBookingUrl(
+            `${window.location.origin}/shop/${encodeURIComponent(slug)}`
+          );
+        } else if (active) {
+          setPublicBookingUrl('');
+        }
+      })
+      .catch(() => {
+        if (active) setPublicBookingUrl('');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [registerMode, setRegisterMode] = useState(false);
@@ -923,6 +960,15 @@ export default function OwnerAdmin() {
               <button
                 type="button"
                 className="saas-btn"
+                onClick={() => setSection('share-promote')}
+                title="Open Share & Promote"
+              >
+                <ExternalLink size={14} />
+                Share Booking Page
+              </button>
+              <button
+                type="button"
+                className="saas-btn"
                 onClick={() => load(section)}
                 disabled={loading}
               >
@@ -1003,6 +1049,7 @@ export default function OwnerAdmin() {
           )}
           {section === 'staff' && <StaffAdvanced token={token} />}
           {section === 'growth' && <GrowthCenter token={token} />}
+          {section === 'share-promote' && <ShareAndPromote token={token} />}
           {section === 'notifications' && <BookingNotifications token={token} />}
           {section === 'loyalty-rewards' && <LoyaltyRewards token={token} />}
           {section === 'business' && <UniversalBusiness token={token} />}
