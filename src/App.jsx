@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { publicApi as api } from '@/config/api';
 import BookingPage from '@/pages/public/BookingPage.jsx';
@@ -32,7 +32,7 @@ export default function App() {
     }
 
     window.history.pushState({}, '', nextPath);
-    setPath(nextPath);
+    setPath(window.location.pathname);
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 

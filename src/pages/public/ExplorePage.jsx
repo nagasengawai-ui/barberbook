@@ -203,9 +203,9 @@ function BusinessCard({ business, navigate }) {
   );
 }
 export default function ExplorePage({ navigate }) {
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('');
-  const [city, setCity] = useState('');
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
+  const [category, setCategory] = useState(() => new URLSearchParams(window.location.search).get('category') || '');
+  const [city, setCity] = useState(() => new URLSearchParams(window.location.search).get('city') || '');
   const [businesses, setBusinesses] = useState([]);
   const [pagination, setPagination] = useState({
     page: 1,
