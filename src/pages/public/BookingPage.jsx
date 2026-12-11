@@ -26,6 +26,8 @@ export default function BookingPage({ data, slug, navigate }) {
   const [addonIds, setAddonIds] = useState([]);
   const [bookingStep, setBookingStep] = useState(1);
   const [customAnswers, setCustomAnswers] = useState({});
+  const [transactionalWhatsappConsent, setTransactionalWhatsappConsent] = useState(false);
+  const [followupWhatsappConsent, setFollowupWhatsappConsent] = useState(false);
 
   const [form, setForm] = useState({
     customerName: '',
@@ -425,7 +427,9 @@ export default function BookingPage({ data, slug, navigate }) {
           date: form.date,
           time: form.time,
           barber: form.barber.trim() || undefined,
-          customAnswers
+          customAnswers,
+          transactionalWhatsappConsent,
+          followupWhatsappConsent
         })
       });
 
@@ -1047,6 +1051,49 @@ export default function BookingPage({ data, slug, navigate }) {
                 ))}
               </div>
 
+              <div style={{
+                display: 'grid',
+                gap: 12,
+                marginTop: 16,
+                padding: 14,
+                border: '1px solid var(--border, #ddd)',
+                borderRadius: 10
+              }}>
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                  <input
+                    type="checkbox"
+                    checked={transactionalWhatsappConsent}
+                    onChange={event => setTransactionalWhatsappConsent(event.target.checked)}
+                    style={{ marginTop: 3 }}
+                  />
+                  <span>
+                    <strong>WhatsApp appointment updates (optional)</strong>
+                    <br />
+                    I agree to receive booking confirmation, appointment reminders,
+                    cancellation and rescheduling updates on WhatsApp.
+                  </span>
+                </label>
+
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                  <input
+                    type="checkbox"
+                    checked={followupWhatsappConsent}
+                    onChange={event => setFollowupWhatsappConsent(event.target.checked)}
+                    style={{ marginTop: 3 }}
+                  />
+                  <span>
+                    <strong>WhatsApp post-visit messages (optional)</strong>
+                    <br />
+                    I agree to receive thank-you messages, feedback/review requests
+                    and rebooking reminders on WhatsApp.
+                  </span>
+                </label>
+
+                <small style={{ color: '#777' }}>
+                  These choices are optional and separate. You can complete your
+                  booking without agreeing to either. You can withdraw permission later.
+                </small>
+              </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 <button
                   className="btn outline"

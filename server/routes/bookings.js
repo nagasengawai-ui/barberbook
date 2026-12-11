@@ -26,7 +26,9 @@ export function registerBookingRoutes(app) {
       branchId,
       staffId,
       resourceId,
-      customAnswers = {}
+      customAnswers = {},
+      transactionalWhatsappConsent,
+      followupWhatsappConsent
     } = req.body;
 
     if (
@@ -62,6 +64,8 @@ export function registerBookingRoutes(app) {
         ]
       });
     }
+
+    const normalizedPhone = phone.trim();
 
     const tenantResult = await query(
       `SELECT id FROM tenants
@@ -401,7 +405,7 @@ export function registerBookingRoutes(app) {
           date,
           time,
           customerName.trim(),
-          phone,
+          normalizedPhone,
           email || null,
           service.id,
           service.name,
@@ -419,6 +423,48 @@ export function registerBookingRoutes(app) {
           req.customer?.id || null
         ]
       );
+
+      const consentEvents = [];
+
+      if (transactionalWhatsappConsent === true) {
+        consentEvents.push({
+          purpose: 'transactional',
+          consentText: 'I agree to receive booking confirmation, appointment reminders, cancellation and rescheduling updates on WhatsApp.'
+        });
+      }
+
+      if (followupWhatsappConsent === true) {
+        consentEvents.push({
+          purpose: 'post_visit_followup',
+          consentText: 'I agree to receive thank-you messages, feedback/review requests and rebooking reminders on WhatsApp.'
+        });
+      }
+
+      for (const consentEvent of consentEvents) {
+        await client.query(
+          `INSERT INTO booking_whatsapp_consent_events (
+            tenant_id,
+            booking_id,
+            customer_phone,
+            channel,
+            purpose,
+            consent_given,
+            consent_source,
+            consent_text,
+            consent_version,
+            consent_at
+          )
+          VALUES ($1, $2, $3, 'whatsapp', $4, TRUE, 'booking_form', $5, $6, NOW())`,
+          [
+            tenantId,
+            inserted.rows[0].id,
+            normalizedPhone,
+            consentEvent.purpose,
+            consentEvent.consentText,
+            '2026-12-09-v1'
+          ]
+        );
+      }
 
       return { ...inserted.rows[0], payment_method: finalPaymentMethod };
     });

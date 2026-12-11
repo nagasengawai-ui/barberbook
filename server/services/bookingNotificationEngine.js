@@ -1,4 +1,14 @@
 import { query, getClient } from '../db/index.js';
+import { decryptWhatsAppToken } from './whatsappCredentialCrypto.js';
+
+const WHATSAPP_GRAPH_VERSION = /^v\d+\.\d+$/.test(
+  process.env.META_GRAPH_API_VERSION || ''
+)
+  ? process.env.META_GRAPH_API_VERSION
+  : 'v27.0';
+
+const WHATSAPP_GRAPH_BASE =
+  `https://graph.facebook.com/${WHATSAPP_GRAPH_VERSION}`;
 
 const asyncRoute = fn => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
@@ -61,15 +71,36 @@ export async function enqueueBookingNotifications(bookingId, eventType, schedule
       ? String(recipient).trim().toLowerCase()
       : String(recipient).trim();
 
-    const consent = await query(`
-      SELECT consent_given
-      FROM booking_notification_consents
-      WHERE tenant_id = $1 AND ${consentColumn} = $2
-        AND channel = $3
-      LIMIT 1
-    `, [booking.tenant_id, consentRecipient, channel]);
+    let consentAllowed = false;
 
-    if (!consent.rows[0]?.consent_given) continue;
+    if (channel === 'whatsapp') {
+      const consent = await query(`
+        SELECT consent_given, consent_source
+        FROM booking_whatsapp_consent_events
+        WHERE tenant_id = $1
+          AND customer_phone = $2
+          AND channel = 'whatsapp'
+          AND purpose = 'transactional'
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+      `, [booking.tenant_id, consentRecipient]);
+
+      consentAllowed =
+        consent.rows[0]?.consent_given === true &&
+        consent.rows[0]?.consent_source === 'booking_form';
+    } else {
+      const consent = await query(`
+        SELECT consent_given
+        FROM booking_notification_consents
+        WHERE tenant_id = $1 AND ${consentColumn} = $2
+          AND channel = $3
+        LIMIT 1
+      `, [booking.tenant_id, consentRecipient, channel]);
+
+      consentAllowed = consent.rows[0]?.consent_given === true;
+    }
+
+    if (!consentAllowed) continue;
 
     await query(`
       INSERT INTO booking_notification_queue
@@ -109,29 +140,70 @@ async function sendEmail(job) {
 }
 
 async function sendWhatsApp(job) {
-  const token = process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN;
-  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  if (!token || !phoneId) throw new Error('WhatsApp provider is not configured');
+  if (!job.tenant_id) {
+    throw new Error('WhatsApp job is missing its tenant ID');
+  }
 
-  const followupTemplates = {
-    followup_thank_you: process.env.WA_TEMPLATE_THANK_YOU,
-    followup_review: process.env.WA_TEMPLATE_REVIEW,
-    followup_rebooking: process.env.WA_TEMPLATE_REBOOKING
-  };
+  const connectionResult = await query(
+    `SELECT
+       phone_number_id,
+       encryption_version,
+       access_token_ciphertext,
+       access_token_nonce,
+       access_token_auth_tag
+     FROM tenant_whatsapp_connections
+     WHERE tenant_id = $1
+       AND connection_status = 'connected'
+       AND (
+         token_expires_at IS NULL
+         OR token_expires_at > NOW()
+       )
+     LIMIT 1`,
+    [job.tenant_id]
+  );
 
-  const isFollowup = Object.hasOwn(followupTemplates, job.event_type);
+  const connection = connectionResult.rows[0];
+
+  if (!connection) {
+    throw new Error('WhatsApp tenant connection is missing, disconnected or expired');
+  }
+
+  const token = decryptWhatsAppToken(connection, job.tenant_id);
+  const phoneId = connection.phone_number_id;
+
+  const followupEvents = [
+    'followup_thank_you',
+    'followup_review',
+    'followup_rebooking'
+  ];
+
+  const isFollowup = followupEvents.includes(job.event_type);
   if (isFollowup) {
     if (process.env.WHATSAPP_FOLLOWUPS_LIVE !== 'true') {
       throw new Error('WhatsApp follow-up live sending is disabled');
     }
 
-    const templateName = followupTemplates[job.event_type];
-    if (!templateName) {
-      throw new Error(`Approved WhatsApp template is missing for ${job.event_type}`);
+    const configResult = await query(
+      `SELECT s.followup_config, bp.industry
+       FROM booking_notification_settings s
+       LEFT JOIN business_profiles bp ON bp.tenant_id = s.tenant_id
+       WHERE s.tenant_id = $1
+       LIMIT 1`,
+      [job.tenant_id]
+    );
+
+    const senderSettings = configResult.rows[0];
+    const eventConfig = senderSettings?.followup_config?.[job.event_type];
+    const isHealthcare = String(senderSettings?.industry || '').toLowerCase() === 'healthcare';
+    const templateName = eventConfig?.templateName;
+    const templateLanguage = eventConfig?.templateLanguage;
+
+    if (!eventConfig?.enabled || !templateName || !templateLanguage) {
+      throw new Error('Tenant follow-up template is not configured or enabled');
     }
 
     const response = await fetch(
-      `https://graph.facebook.com/v21.0/${phoneId}/messages`,
+      `${WHATSAPP_GRAPH_BASE}/${phoneId}/messages`,
       {
         method: 'POST',
         headers: {
@@ -146,19 +218,19 @@ async function sendWhatsApp(job) {
           template: {
             name: templateName,
             language: {
-              code: process.env.WA_TEMPLATE_LANGUAGE || 'en'
+              code: templateLanguage
             },
             components: [{
               type: 'body',
               parameters: [{
                 type: 'text',
-                text: String(job.customer_name || 'Customer').slice(0, 100)
+                text: (isHealthcare ? 'Customer' : String(job.customer_name || 'Customer')).slice(0, 100)
               }, {
                 type: 'text',
-                text: String(job.service_name || 'your service').slice(0, 100)
+                text: (isHealthcare ? 'your visit' : String(job.service_name || 'your service')).slice(0, 100)
               }, {
                 type: 'text',
-                text: String(job.business_name || 'our business').slice(0, 100)
+                text: (isHealthcare ? 'our service' : String(job.business_name || 'our business')).slice(0, 100)
               }]
             }]
           }
@@ -174,7 +246,7 @@ async function sendWhatsApp(job) {
   }
 
   const response = await fetch(
-    `https://graph.facebook.com/v21.0/${phoneId}/messages`,
+    `${WHATSAPP_GRAPH_BASE}/${phoneId}/messages`,
     {
       method: 'POST',
       headers: {
@@ -242,19 +314,27 @@ async function processQueue() {
   try {
     await client.query('BEGIN');
     const selected = await client.query(`
-      SELECT *
-      FROM booking_notification_queue
-      WHERE status IN ('pending','failed')
+      SELECT q.*,
+             b.customer_name,
+             b.service_name,
+             bp.display_name AS business_name
+      FROM booking_notification_queue q
+      LEFT JOIN bookings b
+        ON b.id = q.booking_id
+       AND b.tenant_id = q.tenant_id
+      LEFT JOIN business_profiles bp
+        ON bp.tenant_id = q.tenant_id
+      WHERE q.status IN ('pending','failed')
         AND (
-          event_type NOT IN ('followup_thank_you','followup_review','followup_rebooking')
+          q.event_type NOT IN ('followup_thank_you','followup_review','followup_rebooking')
           OR $1::boolean = TRUE
         )
-        AND next_attempt_at <= NOW()
-        AND scheduled_at <= NOW()
-        AND attempts < max_attempts
-      ORDER BY scheduled_at ASC
+        AND q.next_attempt_at <= NOW()
+        AND q.scheduled_at <= NOW()
+        AND q.attempts < q.max_attempts
+      ORDER BY q.scheduled_at ASC
       LIMIT 10
-      FOR UPDATE SKIP LOCKED
+      FOR UPDATE OF q SKIP LOCKED
     `, [process.env.WHATSAPP_FOLLOWUPS_LIVE === 'true']);
 
     jobs = selected.rows;
@@ -353,6 +433,17 @@ const FOLLOWUP_EVENTS = [
   'followup_rebooking'
 ];
 
+const SUPPORTED_FOLLOWUP_INDUSTRIES = new Set([
+  'personal_care',
+  'wellness',
+  'healthcare',
+  'professional_services',
+  'education',
+  'fitness',
+  'automotive',
+  'home_services'
+]);
+
 function buildFollowupMessage(booking, eventType, language = 'auto') {
   const lang = String(language || 'auto').toLowerCase();
   const hindi = lang === 'hi' || lang === 'hindi';
@@ -361,6 +452,19 @@ function buildFollowupMessage(booking, eventType, language = 'auto') {
   const name = booking.customer_name || 'Customer';
   const service = booking.service_name || 'service';
   const business = booking.display_name || 'our business';
+
+  if (String(booking.industry || '').toLowerCase() === 'healthcare') {
+    const healthcareMessages = {
+      followup_thank_you:
+        `Thank you for visiting ${business}. If you need assistance, please contact us.`,
+      followup_review:
+        `We value your feedback about your experience at ${business}. Thank you.`,
+      followup_rebooking:
+        `If you would like to book another visit at ${business}, please contact us.`
+    };
+
+    return healthcareMessages[eventType] || '';
+  }
 
   const messages = {
     followup_thank_you: hindi
@@ -389,7 +493,8 @@ async function scheduleCompletedBookingFollowups() {
            b.completed_at, s.followups_enabled, s.whatsapp_enabled,
            s.thank_you_delay_hours, s.review_delay_days,
            s.rebooking_delay_days, s.followup_language,
-           bp.display_name,
+           s.followup_config,
+           bp.display_name, bp.industry,
            COALESCE(cp.preferred_language, s.followup_language, 'auto') AS customer_language
     FROM bookings b
     JOIN booking_notification_settings s ON s.tenant_id = b.tenant_id
@@ -416,28 +521,43 @@ async function scheduleCompletedBookingFollowups() {
     const phone = String(booking.phone).trim();
     if (!phone) continue;
 
+    const industry = String(booking.industry || '').toLowerCase();
+    if (!SUPPORTED_FOLLOWUP_INDUSTRIES.has(industry)) continue;
+
     const consent = await query(`
-      SELECT consent_given
-      FROM booking_notification_consents
-      WHERE tenant_id = $1 AND channel = 'whatsapp'
+      SELECT consent_given, consent_source
+      FROM booking_whatsapp_consent_events
+      WHERE tenant_id = $1
         AND customer_phone = $2
+        AND channel = 'whatsapp'
+        AND purpose = 'post_visit_followup'
+      ORDER BY created_at DESC, id DESC
       LIMIT 1
     `, [booking.tenant_id, phone]);
 
-    if (consent.rows[0]?.consent_given !== true) continue;
+    if (
+      consent.rows[0]?.consent_given !== true ||
+      consent.rows[0]?.consent_source !== 'booking_form'
+    ) continue;
 
     for (const eventType of FOLLOWUP_EVENTS) {
-      const dueAt = new Date(
-        new Date(booking.completed_at).getTime() + delays[eventType](booking)
-      );
+      const config = booking.followup_config?.[eventType];
+    if (!config || config.enabled !== true || !config.templateName) continue;
+
+    const configuredDelay = Number(config.delay);
+    const delayMs = configuredDelay *
+      (config.unit === 'hours' ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000);
+
+    const dueAt = new Date(
+      new Date(booking.completed_at).getTime() + delayMs
+    );
 
       // Enqueue overdue follow-ups immediately if the worker was offline.
       const now = new Date();
       const scheduledAt = dueAt > now ? dueAt : now;
 
-      const message = buildFollowupMessage(
-        booking, eventType, booking.customer_language
-      );
+      const message = String(config.messageDraft || '').trim() ||
+      buildFollowupMessage(booking, eventType, booking.customer_language);
 
       await query(`
         INSERT INTO booking_notification_queue
@@ -454,10 +574,36 @@ async function scheduleCompletedBookingFollowups() {
 }
 
 async function hasCurrentConsent(job) {
-  const column = job.channel === 'email' ? 'customer_email' : 'customer_phone';
   const recipient = job.channel === 'email'
     ? String(job.recipient || '').trim().toLowerCase()
     : String(job.recipient || '').trim();
+
+  if (job.channel === 'whatsapp') {
+    const isFollowup = FOLLOWUP_EVENTS.includes(job.event_type);
+    const purpose = isFollowup
+      ? 'post_visit_followup'
+      : 'transactional';
+
+    const result = await query(`
+      SELECT consent_given, consent_source
+      FROM booking_whatsapp_consent_events
+      WHERE tenant_id = $1
+        AND customer_phone = $2
+        AND channel = 'whatsapp'
+        AND purpose = $3
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1
+    `, [job.tenant_id, recipient, purpose]);
+
+    return (
+      result.rows[0]?.consent_given === true &&
+      result.rows[0]?.consent_source === 'booking_form'
+    );
+  }
+
+  const column = job.channel === 'email'
+    ? 'customer_email'
+    : 'customer_phone';
 
   const result = await query(`
     SELECT consent_given
@@ -599,7 +745,8 @@ export function registerBookingNotificationRoutes(app, middleware) {
         thank_you_delay_hours: 'integer',
         review_delay_days: 'integer',
         rebooking_delay_days: 'integer',
-        followup_language: 'language'
+        followup_language: 'language',
+        followup_config: 'json'
       };
 
       const values = [];
@@ -621,8 +768,38 @@ export function registerBookingNotificationRoutes(app, middleware) {
           return res.status(400).json({ error: 'Invalid followup_language' });
         }
 
-        values.push(type === 'language' ? String(value).toLowerCase() : value);
-        assignments.push(`${key} = $${values.length + 1}`);
+        if (type === 'json') {
+          if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            return res.status(400).json({ error: 'followup_config must be an object' });
+          }
+
+          const eventKeys = ['followup_thank_you', 'followup_review', 'followup_rebooking'];
+          for (const eventKey of Object.keys(value)) {
+            const item = value[eventKey];
+            if (!eventKeys.includes(eventKey) || !item || typeof item !== 'object' ||
+                Array.isArray(item) || typeof item.enabled !== 'boolean' ||
+                !Number.isInteger(item.delay) || item.delay < 1 || item.delay > 365 ||
+                !['hours', 'days'].includes(item.unit) ||
+                typeof item.templateName !== 'string' ||
+                (item.templateName !== '' && !/^[a-z0-9_]{1,512}$/.test(item.templateName)) ||
+                (item.enabled && !item.templateName) ||
+                typeof item.templateLanguage !== 'string' ||
+                !/^[a-z]{2,3}(_[A-Z]{2})?$/.test(item.templateLanguage) ||
+                typeof item.messageDraft !== 'string' || item.messageDraft.length > 1024) {
+              return res.status(400).json({ error: `Invalid configuration for ${eventKey}` });
+            }
+          }
+        }
+
+        values.push(
+          type === 'language' ? String(value).toLowerCase() :
+          type === 'json' ? JSON.stringify(value) : value
+        );
+        assignments.push(
+          type === 'json'
+            ? `${key} = $${values.length + 1}::jsonb`
+            : `${key} = $${values.length + 1}`
+        );
       }
 
       await query(`
@@ -679,6 +856,7 @@ export function registerBookingNotificationRoutes(app, middleware) {
             updated_at = NOW()
           RETURNING *
         `, [req.auth.tenantId, email, consent]);
+
       } else {
         const phone = String(req.body.phone || '').trim();
 
@@ -686,6 +864,56 @@ export function registerBookingNotificationRoutes(app, middleware) {
           return res.status(400).json({ error: 'Valid customer phone is required' });
         }
 
+        if (channel === 'whatsapp') {
+          if (consent === true) {
+            return res.status(400).json({
+              error: 'Customers must provide WhatsApp consent themselves through the public booking form.'
+            });
+          }
+
+          await query(`
+            INSERT INTO booking_whatsapp_consent_events (
+              tenant_id,
+              booking_id,
+              customer_phone,
+              channel,
+              purpose,
+              consent_given,
+              consent_source,
+              consent_text,
+              consent_version,
+              consent_at,
+              withdrawn_at
+            )
+            VALUES
+              ($1,NULL,$2,'whatsapp','transactional',FALSE,
+               'owner_dashboard',
+               'Customer WhatsApp permission withdrawn by business.',
+               '2026-12-09-v1',NULL,NOW()),
+              ($1,NULL,$2,'whatsapp','post_visit_followup',FALSE,
+               'owner_dashboard',
+               'Customer WhatsApp permission withdrawn by business.',
+               '2026-12-09-v1',NULL,NOW())
+          `, [req.auth.tenantId, phone]);
+
+          await query(`
+            UPDATE booking_notification_queue
+            SET status = 'cancelled',
+                last_error = 'Customer WhatsApp opt-out',
+                updated_at = NOW()
+            WHERE tenant_id = $1
+              AND channel = 'whatsapp'
+              AND BTRIM(recipient) = $2
+              AND status IN ('pending','failed')
+          `, [req.auth.tenantId, phone]);
+
+          return res.json({
+            success: true,
+            message: 'WhatsApp opt-out recorded. Pending and failed WhatsApp messages were cancelled.'
+          });
+        }
+
+        // Preserve existing SMS consent behavior.
         result = await query(`
           INSERT INTO booking_notification_consents
             (tenant_id, customer_phone, customer_email, channel,
@@ -701,21 +929,6 @@ export function registerBookingNotificationRoutes(app, middleware) {
         `, [req.auth.tenantId, phone, channel, consent]);
       }
 
-      if (channel === 'whatsapp' && consent === false) {
-        await query(`
-          UPDATE booking_notification_queue
-          SET status = 'cancelled',
-              last_error = 'Customer WhatsApp opt-out',
-              updated_at = NOW()
-          WHERE tenant_id = $1 AND channel = 'whatsapp'
-            AND recipient = $2
-            AND event_type IN (
-              'followup_thank_you','followup_review','followup_rebooking'
-            )
-            AND status IN ('pending','failed')
-        `, [req.auth.tenantId, String(req.body.phone || '').trim()]);
-      }
-
       res.json({ consent: result.rows[0] });
     })
   );
@@ -727,7 +940,7 @@ export function registerBookingNotificationRoutes(app, middleware) {
 
       const result = await query(`
         SELECT b.id, b.customer_name, b.service_name, b.phone,
-               bp.display_name,
+               bp.display_name, bp.industry,
                COALESCE(cp.preferred_language, s.followup_language, 'auto') AS language
         FROM bookings b
         LEFT JOIN business_profiles bp ON bp.tenant_id = b.tenant_id

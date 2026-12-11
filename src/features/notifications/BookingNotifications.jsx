@@ -15,7 +15,24 @@ const defaults = {
   review_delay_days: 3,
   rebooking_delay_days: 30,
   followup_ai_enabled: false,
-  followup_language: 'auto'
+  followup_language: 'auto',
+  followup_config: {
+    followup_thank_you: {
+      enabled: false, delay: 2, unit: 'hours',
+      templateName: '', templateLanguage: 'en',
+      messageDraft: 'Thank you for visiting {{3}}. We look forward to seeing you again!'
+    },
+    followup_review: {
+      enabled: false, delay: 3, unit: 'days',
+      templateName: '', templateLanguage: 'en',
+      messageDraft: 'We value your feedback about your experience at {{3}}. Thank you!'
+    },
+    followup_rebooking: {
+      enabled: false, delay: 30, unit: 'days',
+      templateName: '', templateLanguage: 'en',
+      messageDraft: 'Ready for your next visit to {{3}}? Contact us to book.'
+    }
+  }
 };
 
 const panel = {
@@ -70,6 +87,7 @@ function Empty({ children }) {
 
 export default function BookingNotifications({ token }) {
   const [settings, setSettings] = useState(defaults);
+  const [followupPreset, setFollowupPreset] = useState('beauty');
   const [logs, setLogs] = useState([]);
   const [queue, setQueue] = useState([]);
   const [analytics, setAnalytics] = useState(null);
@@ -105,7 +123,14 @@ export default function BookingNotifications({ token }) {
         request('/booking-notifications/queue'),
         request('/booking-notifications/analytics')
       ]);
-      setSettings({ ...defaults, ...(settingData.settings || {}) });
+      setSettings({
+        ...defaults,
+        ...(settingData.settings || {}),
+        followup_config: {
+          ...defaults.followup_config,
+          ...(settingData.settings?.followup_config || {})
+        }
+      });
       setLogs(logData.logs || []);
       setQueue(queueData.queue || []);
       setAnalytics(analyticsData);
@@ -202,16 +227,23 @@ export default function BookingNotifications({ token }) {
     event.preventDefault();
     setMessage('');
     setError('');
+
     try {
       await request('/booking-notifications/consents', {
         method: 'POST',
         body: JSON.stringify({
           ...(channel === 'email' ? { email: recipient } : { phone: recipient }),
           channel,
-          consent
+          consent: channel === 'whatsapp' ? false : consent
         })
       });
-      setMessage('Customer consent preference saved.');
+
+      setMessage(
+        channel === 'whatsapp'
+          ? 'WhatsApp opt-out recorded. Pending and failed WhatsApp messages for this number were cancelled.'
+          : 'Customer consent preference saved.'
+      );
+
       setRecipient('');
       setConsent(false);
       await refresh();
@@ -470,6 +502,188 @@ export default function BookingNotifications({ token }) {
           </label>
         </div>
 
+        <div style={{ marginTop: 18, marginBottom: 16 }}>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+            Business category message preset
+          </label>
+          <select
+            style={field}
+            value={followupPreset}
+            onChange={event => {
+              const preset = event.target.value;
+              setFollowupPreset(preset);
+
+              const messages = {
+                beauty: [
+                  'Thanks for visiting {{3}}, {{1}}. We look forward to seeing you again!',
+                  'Hi {{1}}, how was your experience at {{3}}? We would appreciate your feedback.',
+                  'Hi {{1}}, ready for your next visit to {{3}}? Contact us to book.'
+                ],
+                healthcare: [
+                  'Thank you for visiting {{3}}. If you need assistance, please contact us.',
+                  'We value your feedback about your experience at {{3}}. Thank you.',
+                  'If you would like to book another visit at {{3}}, please contact us.'
+                ],
+                professional: [
+                  'Thank you for choosing {{3}}. We appreciate your trust.',
+                  'We would appreciate your feedback about your experience with {{3}}.',
+                  'Contact {{3}} if you would like to schedule another consultation.'
+                ],
+                education: [
+                  'Thank you for attending your session at {{3}}. Keep learning!',
+                  'We would appreciate your feedback about your learning experience at {{3}}.',
+                  'Contact {{3}} to schedule your next class.'
+                ],
+                fitness: [
+                  'Thanks for training with {{3}}. Keep up the great work!',
+                  'How was your experience at {{3}}? We would appreciate your feedback.',
+                  'Ready for your next session at {{3}}? Contact us to book.'
+                ],
+                repair: [
+                  'Thank you for choosing {{3}} for your service.',
+                  'We would appreciate your feedback about the service from {{3}}.',
+                  'Contact {{3}} when you need your next maintenance service.'
+                ]
+              };
+
+              const keys = [
+                'followup_thank_you',
+                'followup_review',
+                'followup_rebooking'
+              ];
+
+              setSettings(current => ({
+                ...current,
+                followup_config: Object.fromEntries(keys.map((key, index) => [
+                  key,
+                  {
+                    ...(current.followup_config?.[key] || defaults.followup_config[key]),
+                    messageDraft: messages[preset][index]
+                  }
+                ]))
+              }));
+            }}
+          >
+            <option value="beauty">Beauty / Barber / Salon / Spa</option>
+            <option value="healthcare">Healthcare / Clinic / Dental</option>
+            <option value="professional">Professional Services</option>
+            <option value="education">Education / Tutor</option>
+            <option value="fitness">Fitness / Yoga</option>
+            <option value="repair">Repair / Home Services</option>
+          </select>
+          <p style={{ color: '#777', fontSize: 12 }}>
+            Presets fill editable message drafts. Choose the correct approved Meta template separately.
+          </p>
+        </div>
+
+        {[
+          ['followup_thank_you', 'Thank-you message'],
+          ['followup_review', 'Review request'],
+          ['followup_rebooking', 'Rebooking reminder']
+        ].map(([eventKey, title]) => {
+          const config = settings.followup_config?.[eventKey] ||
+            defaults.followup_config[eventKey];
+
+          const updateConfig = patch => setSettings(current => ({
+            ...current,
+            followup_config: {
+              ...defaults.followup_config,
+              ...(current.followup_config || {}),
+              [eventKey]: {
+                ...defaults.followup_config[eventKey],
+                ...(current.followup_config?.[eventKey] || {}),
+                ...patch
+              }
+            }
+          }));
+
+          return (
+            <div key={eventKey} style={{
+              border: '1px solid var(--saas-border, #e2e8f0)',
+              borderRadius: 10,
+              padding: 14,
+              marginBottom: 12
+            }}>
+              <label style={{ display: 'flex', gap: 9, alignItems: 'center', fontWeight: 600 }}>
+                <input
+                  type="checkbox"
+                  checked={config.enabled}
+                  onChange={event => updateConfig({ enabled: event.target.checked })}
+                />
+                {title} enabled
+              </label>
+
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))',
+                gap: 10,
+                marginTop: 12
+              }}>
+                <label>
+                  Delay
+                  <input
+                    style={field}
+                    type="number"
+                    min="1"
+                    max="365"
+                    value={config.delay}
+                    onChange={event => updateConfig({
+                      delay: Math.max(1, Math.min(365, Number(event.target.value) || 1))
+                    })}
+                  />
+                </label>
+                <label>
+                  Delay unit
+                  <select
+                    style={field}
+                    value={config.unit}
+                    onChange={event => updateConfig({ unit: event.target.value })}
+                  >
+                    <option value="hours">Hours</option>
+                    <option value="days">Days</option>
+                  </select>
+                </label>
+                <label>
+                  Meta approved template name
+                  <input
+                    style={field}
+                    value={config.templateName}
+                    placeholder="approved_template_name"
+                    onChange={event => updateConfig({
+                      templateName: event.target.value.trim().toLowerCase()
+                    })}
+                  />
+                </label>
+                <label>
+                  Meta template language
+                  <input
+                    style={field}
+                    value={config.templateLanguage}
+                    placeholder="en"
+                    onChange={event => updateConfig({
+                      templateLanguage: event.target.value
+                    })}
+                  />
+                </label>
+              </div>
+
+              <label style={{ display: 'block', marginTop: 12 }}>
+                Editable message draft
+                <textarea
+                  style={{ ...field, minHeight: 85, resize: 'vertical' }}
+                  maxLength={1024}
+                  value={config.messageDraft}
+                  onChange={event => updateConfig({ messageDraft: event.target.value })}
+                />
+              </label>
+              <p style={{ color: '#777', fontSize: 11 }}>
+                Draft preview only. Delivery uses the approved Meta template.
+                Placeholders: {'{{1}}'} customer, {'{{2}}'} service, {'{{3}}'} business.
+              </p>
+            </div>
+          );
+        })}
+
         {renderToggle(
           'followup_ai_enabled',
           'AI-personalized messages',
@@ -607,9 +821,12 @@ export default function BookingNotifications({ token }) {
 
       <section style={panel}>
         <h3 style={{ marginTop: 0 }}>Customer communication consent</h3>
+
         <p style={{ color: '#777', fontSize: 13 }}>
-          Record the customer's actual permission before sending notifications.
+          Email and SMS preferences can be recorded here. WhatsApp permission
+          must be provided by the customer through the public booking form.
         </p>
+
         <form onSubmit={saveConsent} style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit,minmax(min(170px,100%),1fr))',
@@ -626,22 +843,58 @@ export default function BookingNotifications({ token }) {
               required
             />
           </label>
+
           <label>
             Channel
             <select style={field} value={channel} onChange={event => {
               setChannel(event.target.value);
               setRecipient('');
+              setConsent(false);
             }}>
               <option value="whatsapp">WhatsApp</option>
               <option value="sms">SMS</option>
               <option value="email">Email</option>
             </select>
           </label>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 10 }}>
-            <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
-            Customer has given consent
-          </label>
-          <button style={button} type="submit">Save consent</button>
+
+          {channel === 'whatsapp' ? (
+            <>
+              <p style={{
+                color: '#8a4b08',
+                background: '#fff8e8',
+                padding: 10,
+                borderRadius: 8,
+                fontSize: 13,
+                margin: 0
+              }}>
+                Do not use this action to grant permission. It records a
+                WhatsApp opt-out for both appointment updates and post-visit
+                follow-ups, and cancels pending messages.
+              </p>
+              <button style={button} type="submit">
+                Record WhatsApp opt-out
+              </button>
+            </>
+          ) : (
+            <>
+              <label style={{
+                display: 'flex',
+                gap: 8,
+                alignItems: 'center',
+                padding: 10
+              }}>
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={event => setConsent(event.target.checked)}
+                />
+                Customer has given consent
+              </label>
+              <button style={button} type="submit">
+                Save consent
+              </button>
+            </>
+          )}
         </form>
       </section>
 

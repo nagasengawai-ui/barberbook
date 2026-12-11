@@ -34,6 +34,7 @@ import { registerPlatformDashboardRoutes } from './routes/platform/dashboard.js'
 import { registerPlatformPlanRoutes } from './routes/platform/plans.js';
 import { registerPublicRoutes } from './routes/public.js';
 import { registerOwnerProfileRoutes } from './routes/owner/profile.js';
+import { registerOwnerWhatsAppRoutes } from './routes/owner/whatsapp.js';
 import { registerWebhookRoutes } from './routes/webhooks.js';
 import { registerBookingNotificationRoutes } from './services/bookingNotificationEngine.js';
 
@@ -90,6 +91,7 @@ export function createApp() {
   registerUniversalRoutes(app, tenantMiddleware);
   registerBusinessWorkspaceRoutes(app, tenantMiddleware);
   registerOwnerProfileRoutes(app, tenantMiddleware);
+  registerOwnerWhatsAppRoutes(app, tenantMiddleware);
 
   // Platform super-admin routes
   registerPlatformPlanRoutes(app);
