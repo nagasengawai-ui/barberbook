@@ -6,6 +6,7 @@ import PlatformHome from '@/pages/public/PlatformHome.jsx';
 import ReceiptPage from '@/pages/public/ReceiptPage.jsx';
 import ShopHomePage from '@/pages/public/ShopHomePage.jsx';
 import ExplorePage from '@/pages/public/ExplorePage.jsx';
+import QueueJoinPage from '@/pages/public/QueueJoinPage.jsx';
 import '@/styles/style.css';
 
 const DEFAULT_SHOP_SLUG = import.meta.env.VITE_DEFAULT_SHOP_SLUG || '';
@@ -42,6 +43,8 @@ export default function App() {
   }, [path]);
 
   const isReceipt = path.startsWith('/receipt/');
+  const queueTrackMatch = path.match(/^\/queue\/track\/([a-f0-9]{64})$/i);
+  const queueJoinMatch = path.match(/^\/queue\/([^/]+)\/?$/);
 
   useEffect(() => {
     if (isReceipt) {
@@ -98,6 +101,9 @@ export default function App() {
     );
   }
 
+  if (queueTrackMatch) return <QueueJoinPage trackingToken={queueTrackMatch[1]} />;
+  if (queueJoinMatch) return <QueueJoinPage slug={decodeURIComponent(queueJoinMatch[1])} />;
+
   if (path === '/') {
     return <PlatformHome navigate={navigate} />;
   }
@@ -133,4 +139,3 @@ export default function App() {
 
   return <ShopHomePage data={shopData} slug={slug} navigate={navigate} />;
 }
-

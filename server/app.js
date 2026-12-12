@@ -37,6 +37,7 @@ import { registerOwnerProfileRoutes } from './routes/owner/profile.js';
 import { registerOwnerWhatsAppRoutes } from './routes/owner/whatsapp.js';
 import { registerWebhookRoutes } from './routes/webhooks.js';
 import { registerBookingNotificationRoutes } from './services/bookingNotificationEngine.js';
+import { registerQueueRoutes } from './routes/queue.js';
 
 export function createApp() {
   const app = express();
@@ -88,6 +89,7 @@ export function createApp() {
   registerCustomerIntelligenceRoutes(app, tenantMiddleware);
   registerLoyaltyRewardsRoutes(app, tenantMiddleware);
   registerBookingNotificationRoutes(app, tenantMiddleware);
+  registerQueueRoutes(app, tenantMiddleware);
   registerUniversalRoutes(app, tenantMiddleware);
   registerBusinessWorkspaceRoutes(app, tenantMiddleware);
   registerOwnerProfileRoutes(app, tenantMiddleware);

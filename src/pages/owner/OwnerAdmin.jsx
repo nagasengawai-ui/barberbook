@@ -41,6 +41,7 @@ import BookingNotifications from '@/features/notifications/BookingNotifications.
 import OwnerOperations from '@/features/operations/OwnerOperations.jsx';
 import StaffAdvanced from '@/features/staff/StaffAdvanced.jsx';
 import UniversalBusiness from '@/features/universal/UniversalBusiness.jsx';
+import SmartQueue from '@/features/queue/SmartQueue.jsx';
 import OwnerProfileManager from '@/features/business-profile/OwnerProfileManager.jsx';
 import OwnerAuth from './components/OwnerAuth.jsx';
 import OwnerBookings from './components/OwnerBookings.jsx';
@@ -60,6 +61,7 @@ const NAV_GROUPS = [
       { id: 'bookings', label: 'Bookings', icon: Calendar },
       { id: 'calendar', label: 'Calendar', icon: Clock },
       { id: 'walkins', label: 'Walk-ins', icon: CalendarPlus },
+      { id: 'queue', label: 'Smart Queue', icon: Users },
       { id: 'customers', label: 'Customers', icon: Users },
       { id: 'customer-intelligence', label: 'Intelligence', icon: Sparkles },
     ],
@@ -1061,6 +1063,7 @@ export default function OwnerAdmin() {
           )}
 
           {section === 'customer-intelligence' && <CustomerIntelligence token={token} />}
+          {section === 'queue' && <SmartQueue token={token} shopSlug={publicBookingUrl.split('/').filter(Boolean).pop() || ''} />}
           {['customers', 'calendar', 'walkins'].includes(section) && (
             <OwnerAdvanced section={section} token={token} />
           )}
