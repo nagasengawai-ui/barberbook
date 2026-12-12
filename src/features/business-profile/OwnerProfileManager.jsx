@@ -8,6 +8,7 @@ const blankHours = Object.fromEntries(DAYS.map(day => [day, {
   open: '09:00', close: '18:00', closed: day === 'sunday', breakStart: '', breakEnd: ''
 }]));
 const blank = {
+  accountType: 'business',
   owner: { name: '', email: '', avatar_url: '', designation: '', preferred_language: 'English' },
   tenant: { name: '', slug: '', phone: '', address: '', logo_url: '' },
   business: {
@@ -193,14 +194,19 @@ export default function OwnerProfileManager({ token, onSaved }) {
   const owner = data.owner;
   const tenant = data.tenant;
   const business = data.business;
+  const isIndividual = data.accountType === 'individual_professional';
 
   return (
     <section className="bp-shell">
       <header className="bp-heading">
         <div>
-          <span className="bp-eyebrow">BUSINESS PRESENCE</span>
-          <h2>Owner & Business Profile</h2>
-          <p>Manage the information customers see and keep your business identity up to date.</p>
+          <span className="bp-eyebrow">{isIndividual ? 'PROFESSIONAL PRESENCE' : 'BUSINESS PRESENCE'}</span>
+          <h2>{isIndividual ? 'Professional & Practice Profile' : 'Owner & Business Profile'}</h2>
+          <p>
+            {isIndividual
+              ? 'Manage the information clients see and keep your professional profile up to date.'
+              : 'Manage the information customers see and keep your business identity up to date.'}
+          </p>
         </div>
         <div className="bp-score">
           <strong>{score}%</strong>
@@ -221,7 +227,7 @@ export default function OwnerProfileManager({ token, onSaved }) {
 
       <form onSubmit={save}>
         <section className="bp-card">
-          <div className="bp-card-title"><div><h3>Owner information</h3><p>Your account identity and contact details</p></div></div>
+          <div className="bp-card-title"><div><h3>{isIndividual ? 'Professional information' : 'Owner information'}</h3><p>Your account identity and contact details</p></div></div>
           <div className="bp-grid">
             <Field label="Full name *"><Input required maxLength={120} value={owner.name || ''} onChange={e => update('owner', 'name', e.target.value)} /></Field>
             <Field label="Email address" hint="Account email is managed by your sign-in credentials."><Input value={owner.email || ''} disabled /></Field>
@@ -253,19 +259,19 @@ export default function OwnerProfileManager({ token, onSaved }) {
         </section>
 
         <section className="bp-card">
-          <div className="bp-card-title"><div><h3>Business identity</h3><p>How your business appears to customers</p></div></div>
+          <div className="bp-card-title"><div><h3>{isIndividual ? 'Professional identity' : 'Business identity'}</h3><p>{isIndividual ? 'How your practice appears to clients' : 'How your business appears to customers'}</p></div></div>
           <div className="bp-grid">
-            <Field label="Business name *"><Input required maxLength={180} value={tenant.name || ''} onChange={e => update('tenant', 'name', e.target.value)} /></Field>
-            <Field label="Business category"><Input value={business.business_type || ''} disabled /></Field>
+            <Field label={isIndividual ? 'Professional / practice name *' : 'Business name *'}><Input required maxLength={180} value={tenant.name || ''} onChange={e => update('tenant', 'name', e.target.value)} /></Field>
+            <Field label={isIndividual ? 'Profession' : 'Business category'}><Input value={business.business_type || ''} disabled /></Field>
             <Field label="Industry"><Input value={business.industry || ''} disabled /></Field>
             <Field label="Currency"><select value={business.currency || 'INR'} onChange={e => update('business', 'currency', e.target.value)}>{['INR','USD','GBP','EUR','AED','AUD','CAD','SGD'].map(c => <option key={c}>{c}</option>)}</select></Field>
-            <Field label="Business logo" hint="Choose a logo image or paste its URL.">
+            <Field label={isIndividual ? 'Professional profile logo' : 'Business logo'} hint="Choose an image or paste its URL.">
               {tenant.logo_url && <img className="bp-media-preview bp-logo-preview" src={tenant.logo_url} alt="Business logo" />}
               <Input type="file" accept="image/*" disabled={uploading['business-logo']} onChange={e => uploadImage(e.target.files?.[0], 'business-logo')} />
               {uploading['business-logo'] && <small>Uploading…</small>}
               <Input type="url" value={tenant.logo_url || ''} onChange={e => update('tenant', 'logo_url', e.target.value)} placeholder="Or paste image URL" />
             </Field>
-            <Field label="Business cover / banner" hint="A wide image works best on your public business page.">
+            <Field label={isIndividual ? 'Practice cover / banner' : 'Business cover / banner'} hint="A wide image works best on your public profile page.">
               {business.cover_url && <img className="bp-media-preview bp-cover-preview" src={business.cover_url} alt="Business cover" />}
               <Input type="file" accept="image/*" disabled={uploading['business-cover']} onChange={e => uploadImage(e.target.files?.[0], 'business-cover')} />
               {uploading['business-cover'] && <small>Uploading…</small>}
@@ -277,14 +283,14 @@ export default function OwnerProfileManager({ token, onSaved }) {
             <Field label="Website"><Input type="url" value={business.website_url || ''} onChange={e => update('business', 'website_url', e.target.value)} placeholder="https://…" /></Field>
             <Field label="Public email"><Input type="email" value={business.business_email || ''} onChange={e => update('business', 'business_email', e.target.value)} /></Field>
             <Field label="WhatsApp number"><Input type="tel" value={business.whatsapp_number || ''} onChange={e => update('business', 'whatsapp_number', e.target.value)} /></Field>
-            <Field label="Business description"><Textarea rows={4} maxLength={4000} value={business.description || ''} onChange={e => update('business', 'description', e.target.value)} /></Field>
+            <Field label={isIndividual ? 'Professional description' : 'Business description'}><Textarea rows={4} maxLength={4000} value={business.description || ''} onChange={e => update('business', 'description', e.target.value)} /></Field>
           </div>
         </section>
 
         <section className="bp-card">
-          <div className="bp-card-title"><div><h3>Address & location</h3><p>Help customers find your business</p></div></div>
+          <div className="bp-card-title"><div><h3>{isIndividual ? 'Practice address & location' : 'Address & location'}</h3><p>{isIndividual ? 'Add your practice location if you meet clients in person' : 'Help customers find your business'}</p></div></div>
           <div className="bp-grid">
-            <Field label="Street address"><Textarea rows={2} value={tenant.address || ''} onChange={e => update('tenant', 'address', e.target.value)} /></Field>
+            <Field label={isIndividual ? 'Practice address (optional)' : 'Street address'}><Textarea rows={2} value={tenant.address || ''} onChange={e => update('tenant', 'address', e.target.value)} /></Field>
             <Field label="Area / locality"><Input value={business.locality || ''} onChange={e => update('business', 'locality', e.target.value)} /></Field>
             <Field label="City"><Input value={business.city || ''} onChange={e => update('business', 'city', e.target.value)} /></Field>
             <Field label="State"><Input value={business.state || ''} onChange={e => update('business', 'state', e.target.value)} /></Field>
@@ -295,7 +301,7 @@ export default function OwnerProfileManager({ token, onSaved }) {
         </section>
 
         <section className="bp-card">
-          <div className="bp-card-title"><div><h3>Business hours</h3><p>Set opening, closing and optional break times for each day</p></div></div>
+          <div className="bp-card-title"><div><h3>{isIndividual ? 'Availability hours' : 'Business hours'}</h3><p>Set opening, closing and optional break times for each day</p></div></div>
           <div className="bp-hours">
             {DAYS.map(day => {
               const row = data.hours?.[day] || blankHours[day];
@@ -312,26 +318,26 @@ export default function OwnerProfileManager({ token, onSaved }) {
         </section>
 
         <section className="bp-card">
-          <div className="bp-card-title"><div><h3>Social media & gallery</h3><p>Connect your online presence and public images</p></div></div>
+          <div className="bp-card-title"><div><h3>Social media & gallery</h3><p>{isIndividual ? 'Connect your professional online presence and portfolio images' : 'Connect your online presence and public images'}</p></div></div>
           <div className="bp-grid">
             {['instagram_url','facebook_url','youtube_url','linkedin_url','x_url'].map(key => <Field key={key} label={key.replace('_url','').replace('_',' ').replace(/\b\w/g, c => c.toUpperCase())}><Input type="url" value={business[key] || ''} onChange={e => update('business', key, e.target.value)} placeholder="https://…" /></Field>)}
-            <Field label="Business gallery" hint="Select multiple images from your phone Gallery or computer. Maximum 20 images, 5 MB each.">
+            <Field label={isIndividual ? 'Portfolio / gallery' : 'Business gallery'} hint="Select multiple images from your phone or computer. Maximum 20 images, 5 MB each.">
               <Input type="file" multiple accept="image/*" disabled={uploading.gallery} onChange={e => uploadGallery(e.target.files)} />
               {uploading.gallery && <small>Uploading gallery images…</small>}
               <Textarea rows={5} value={galleryText} onChange={e => setGalleryText(e.target.value)} placeholder="Uploaded image URLs appear here, one per line." />
             </Field>
           </div>
-          <label className="bp-toggle"><input type="checkbox" checked={business.profile_visibility !== false} onChange={e => update('business', 'profile_visibility', e.target.checked)} /> Show enhanced business profile on public shop page</label>
+          <label className="bp-toggle"><input type="checkbox" checked={business.profile_visibility !== false} onChange={e => update('business', 'profile_visibility', e.target.checked)} /> {isIndividual ? 'Show enhanced professional profile on public booking page' : 'Show enhanced business profile on public shop page'}</label>
         </section>
 
         <section className="bp-card">
-          <div className="bp-card-title"><div><h3>Branches & services</h3><p>Existing branches and service catalogue are managed in their dedicated modules.</p></div></div>
-          {data.branches?.length ? <div className="bp-branches">{data.branches.map(branch => <article key={branch.id}><strong>{branch.name}</strong><span>{[branch.address, branch.city, branch.state].filter(Boolean).join(', ') || 'Address not set'}</span><small>{branch.active ? 'Active' : 'Inactive'}{branch.is_default ? ' · Default branch' : ''}</small></article>)}</div> : <p className="bp-muted">No additional branches have been created yet.</p>}
+          <div className="bp-card-title"><div><h3>{isIndividual ? 'Practice & services' : 'Branches & services'}</h3><p>{isIndividual ? 'Your appointment services are managed in their dedicated modules.' : 'Existing branches and service catalogue are managed in their dedicated modules.'}</p></div></div>
+          {data.branches?.length ? <div className="bp-branches">{data.branches.map(branch => <article key={branch.id}><strong>{branch.name}</strong><span>{[branch.address, branch.city, branch.state].filter(Boolean).join(', ') || 'Address not set'}</span><small>{branch.active ? 'Active' : 'Inactive'}{branch.is_default ? ' · Default branch' : ''}</small></article>)}</div> : <p className="bp-muted">{isIndividual ? 'No additional practice locations have been created yet.' : 'No additional branches have been created yet.'}</p>}
           <p className="bp-muted">Manage service names, prices, durations and active status from the Services section.</p>
         </section>
 
         <footer className="bp-savebar">
-          <span>Changes are saved to this business account only.</span>
+          <span>{isIndividual ? 'Changes are saved to this professional account only.' : 'Changes are saved to this business account only.'}</span>
           <button type="submit" disabled={saving}>{saving ? 'Saving profile…' : 'Save all profile changes'}</button>
         </footer>
       </form>

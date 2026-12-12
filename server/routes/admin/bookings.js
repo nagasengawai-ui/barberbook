@@ -116,9 +116,9 @@ export function registerAdminBookingRoutes(app) {
 
       const result = await query(
         `UPDATE bookings
-         SET payment_status = $3,
+         SET payment_status = $3::text,
              payment_verified_at = CASE
-               WHEN $3 = 'paid' THEN NOW()
+               WHEN $3::text = 'paid' THEN NOW()
                ELSE NULL
              END,
              updated_at = NOW()

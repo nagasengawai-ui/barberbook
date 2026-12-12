@@ -57,6 +57,34 @@ const BUSINESS_PRESETS = {
     serviceLabel: 'Appointments',
     resourceLabel: 'Meeting Rooms'
   },
+  lawyer: {
+    label: 'Lawyer / Advocate',
+    industry: 'professional_services',
+    staffLabel: 'Professionals',
+    serviceLabel: 'Consultations',
+    resourceLabel: 'Meeting Rooms'
+  },
+  accountant: {
+    label: 'CA / Accountant',
+    industry: 'professional_services',
+    staffLabel: 'Professionals',
+    serviceLabel: 'Consultations',
+    resourceLabel: 'Meeting Rooms'
+  },
+  architect: {
+    label: 'Architect',
+    industry: 'professional_services',
+    staffLabel: 'Architects',
+    serviceLabel: 'Consultations',
+    resourceLabel: 'Meeting Rooms'
+  },
+  other_professional: {
+    label: 'Other Professional',
+    industry: 'professional_services',
+    staffLabel: 'Professionals',
+    serviceLabel: 'Appointments',
+    resourceLabel: 'Meeting Rooms'
+  },
   education: {
     label: 'Classes & Coaching',
     industry: 'education',

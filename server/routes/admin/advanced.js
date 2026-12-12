@@ -161,22 +161,90 @@ export function registerAdvancedRoutes(app, middleware) {
       return res.status(400).json({ error: 'Date and time are required.' });
     }
 
-    const result = await query(`
-      UPDATE bookings
-      SET booking_date=$3::date,
-          booking_time=$4::time,
-          barber=$5,
-          updated_at=NOW()
-      WHERE id=$1 AND tenant_id=$2
-        AND status NOT IN ('cancelled','rejected','completed')
-      RETURNING *
-    `, [
-      req.params.id,
-      req.auth.tenantId,
-      bookingDate,
-      bookingTime,
-      barber || null
-    ]);
+    const tenantId = req.auth.tenantId;
+    const client = await getClient();
+    let result;
+
+    try {
+      await client.query('BEGIN');
+
+      // Same lock as public booking, so both cannot take one slot at once.
+      await client.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [`${tenantId}:${bookingDate}:booking-capacity`]
+      );
+
+      // Keep the appointment's current length (30 minutes if none is stored).
+      const current = await client.query(`
+        SELECT staff_id, resource_id, COALESCE(buffer_minutes, 0) AS buffer,
+               COALESCE(
+                 EXTRACT(EPOCH FROM (appointment_end_time - booking_time)) / 60, 30
+               )::int AS duration
+        FROM bookings
+        WHERE id=$1 AND tenant_id=$2
+          AND status NOT IN ('cancelled','rejected','completed')
+        FOR UPDATE
+      `, [req.params.id, tenantId]);
+
+      if (current.rowCount) {
+        const { staff_id: staffId, resource_id: resourceId, buffer, duration } = current.rows[0];
+
+        const overlaps = await client.query(`
+          SELECT
+            COUNT(*)::int AS total,
+            COUNT(*) FILTER (WHERE staff_id = $7)::int AS staff,
+            COUNT(*) FILTER (WHERE resource_id = $8)::int AS resource,
+            COALESCE((SELECT capacity FROM business_resources
+                      WHERE id = $8 AND tenant_id = $1), 1) AS capacity,
+            ($2::date + $3::time + ($4::int * interval '1 minute')) >= ($2::date + 1) AS past_midnight,
+            (SELECT settings->>'maxBookingsPerSlot' FROM shop_settings
+             WHERE tenant_id = $1) AS max_per_slot
+          FROM bookings
+          WHERE tenant_id=$1 AND booking_date=$2::date AND id <> $6
+            AND status NOT IN ('cancelled','rejected')
+            AND ($2::date + booking_time) <
+                ($2::date + $3::time + (($4::int + $5::int) * interval '1 minute'))
+            AND ($2::date + COALESCE(appointment_end_time, booking_time + interval '30 minutes')
+                 + (COALESCE(buffer_minutes, 0) * interval '1 minute'))
+                > ($2::date + $3::time)
+        `, [tenantId, bookingDate, bookingTime, duration, buffer, req.params.id, staffId, resourceId]);
+
+        // This count query returns one row even when nothing overlaps.
+        const found = overlaps.rows[0];
+        const maxPerSlot = Math.min(20, Math.max(1, Number(found.max_per_slot || 3)));
+
+        let conflict = '';
+        if (found.past_midnight) conflict = 'Appointment would run past midnight.';
+        else if (found.total >= maxPerSlot) conflict = 'This time slot is full.';
+        else if (staffId && found.staff > 0) conflict = 'Staff member already has an appointment then.';
+        else if (resourceId && found.resource >= Number(found.capacity)) conflict = 'Resource is already booked then.';
+
+        if (conflict) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: conflict });
+        }
+      }
+
+      result = await client.query(`
+        UPDATE bookings
+        SET booking_date=$3::date,
+            booking_time=$4::time,
+            appointment_end_time = $4::time + COALESCE(
+              appointment_end_time - booking_time, interval '30 minutes'),
+            barber=$5,
+            updated_at=NOW()
+        WHERE id=$1 AND tenant_id=$2
+          AND status NOT IN ('cancelled','rejected','completed')
+        RETURNING *
+      `, [req.params.id, tenantId, bookingDate, bookingTime, barber || null]);
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
 
     if (!result.rowCount) {
       return res.status(404).json({ error: 'Appointment not found or cannot be rescheduled.' });
@@ -208,7 +276,7 @@ export function registerAdvancedRoutes(app, middleware) {
     }
 
     const serviceResult = await query(`
-      SELECT id, name, price
+      SELECT id, name, price, duration_minutes, buffer_minutes
       FROM services
       WHERE id=$1 AND tenant_id=$2 AND active=true
     `, [serviceId, tenantId]);
@@ -229,6 +297,42 @@ export function registerAdvancedRoutes(app, middleware) {
         [String(tenantId), String(bookingDate)]
       );
 
+      const duration = Math.max(1, Math.min(1440, Number(service.duration_minutes || 30)));
+      const buffer = Math.max(0, Math.min(240, Number(service.buffer_minutes || 0)));
+
+      // Same lock and slot limit as online booking.
+      await client.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [`${tenantId}:${bookingDate}:booking-capacity`]
+      );
+
+      const slot = await client.query(`
+        SELECT
+          COUNT(*)::int AS total,
+          ($2::date + $3::time + ($4::int * interval '1 minute')) >= ($2::date + 1) AS past_midnight,
+          (SELECT settings->>'maxBookingsPerSlot' FROM shop_settings
+           WHERE tenant_id = $1) AS max_per_slot
+        FROM bookings
+        WHERE tenant_id=$1 AND booking_date=$2::date
+          AND status NOT IN ('cancelled','rejected')
+          AND ($2::date + booking_time) <
+              ($2::date + $3::time + (($4::int + $5::int) * interval '1 minute'))
+          AND ($2::date + COALESCE(appointment_end_time, booking_time + interval '30 minutes')
+               + (COALESCE(buffer_minutes, 0) * interval '1 minute'))
+              > ($2::date + $3::time)
+      `, [tenantId, bookingDate, bookingTime, duration, buffer]);
+
+      const maxPerSlot = Math.min(20, Math.max(1, Number(slot.rows[0].max_per_slot || 3)));
+
+      if (slot.rows[0].past_midnight || slot.rows[0].total >= maxPerSlot) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: slot.rows[0].past_midnight
+            ? 'Appointment would run past midnight.'
+            : 'This time slot is full.'
+        });
+      }
+
       const tokenResult = await client.query(`
         SELECT COALESCE(MAX(token), 0) + 1 AS next_token
         FROM bookings
@@ -242,11 +346,13 @@ export function registerAdvancedRoutes(app, middleware) {
           tenant_id, token, booking_date, booking_time,
           customer_name, phone, email, service_id, service_name,
           barber, total, booking_fee, payment_method,
-          payment_status, status, addons_json
+          payment_status, status, addons_json,
+          appointment_end_time, buffer_minutes
         )
         VALUES (
           $1,$2,$3::date,$4::time,$5,$6,$7,$8,$9,$10,
-          $11,0,'pay_at_shop','pending','confirmed','[]'::jsonb
+          $11,0,'pay_at_shop','pending','confirmed','[]'::jsonb,
+          $4::time + ($12::int * interval '1 minute'), $13
         )
         RETURNING *
       `, [
@@ -260,7 +366,9 @@ export function registerAdvancedRoutes(app, middleware) {
         service.id,
         service.name,
         barber || null,
-        service.price
+        service.price,
+        duration,
+        buffer
       ]);
 
       await client.query('COMMIT');

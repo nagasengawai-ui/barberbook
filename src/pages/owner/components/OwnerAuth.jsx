@@ -17,6 +17,8 @@ export default function OwnerAuth({
   setPassword,
   shopNameInput,
   setShopNameInput,
+  accountTypeInput,
+  setAccountTypeInput,
   businessTypeInput,
   setBusinessTypeInput,
   ownerNameInput,
@@ -122,69 +124,116 @@ export default function OwnerAuth({
         <p className="oa-eyebrow">BOOKIER SAAS</p>
 
         <h1>
-          {registerMode ? 'Create Business Account' : 'Business Login'}
+          {registerMode
+            ? (accountTypeInput === 'individual_professional'
+                ? 'Create Professional Account'
+                : 'Create Business Account')
+            : 'Business Login'}
         </h1>
 
         <p className="oa-muted">
           {registerMode
-            ? 'Register your business and manage your operations in one place.'
-            : 'Sign in to manage your business and bookings.'}
+            ? (accountTypeInput === 'individual_professional'
+                ? 'Create your professional profile and manage appointments in one place.'
+                : 'Register your business and manage your operations in one place.')
+            : 'Sign in to manage your workspace and bookings.'}
         </p>
 
         {error && <div className="oa-alert error">{error}</div>}
 
         {registerMode && (
           <>
-            <label>Business Name</label>
+            <label>Account Type</label>
+            <select
+              value={accountTypeInput}
+              onChange={(e) => {
+                setAccountTypeInput(e.target.value);
+                setBusinessTypeInput('');
+              }}
+              required
+            >
+              <option value="business">Business / Organization</option>
+              <option value="individual_professional">Individual Professional</option>
+            </select>
+
+            <label>
+              {accountTypeInput === 'individual_professional'
+                ? 'Professional / Practice Name'
+                : 'Business Name'}
+            </label>
             <input
               type="text"
               value={shopNameInput}
               onChange={(e) => setShopNameInput(e.target.value)}
-              placeholder="Example: Your Business"
+              placeholder={accountTypeInput === 'individual_professional'
+                ? 'Example: Your Professional Practice'
+                : 'Example: Your Business'}
               maxLength={150}
               required
             />
 
-            <label>Business Category</label>
+            <label>
+              {accountTypeInput === 'individual_professional'
+                ? 'Profession'
+                : 'Business Category'}
+            </label>
             <select
               value={businessTypeInput}
               onChange={(e) => setBusinessTypeInput(e.target.value)}
               required
             >
-              <option value="">Select your business category</option>
-              <optgroup label="Beauty & Personal Care">
-                <option value="barber">Barber Shop</option>
-                <option value="salon">Salon</option>
-                <option value="beauty">Beauty Studio</option>
-                <option value="spa">Spa & Wellness</option>
-                <option value="nail_studio">Nail Studio</option>
-              </optgroup>
-              <optgroup label="Healthcare">
-                <option value="clinic">Clinic</option>
-                <option value="dental">Dental Clinic</option>
-                <option value="physiotherapy">Physiotherapy</option>
-              </optgroup>
-              <optgroup label="Fitness">
-                <option value="fitness">Gym & Fitness</option>
-                <option value="yoga">Yoga Studio</option>
-              </optgroup>
-              <optgroup label="Education">
-                <option value="education">Classes & Coaching</option>
-                <option value="tutor">Private Tutor</option>
-                <option value="academy">Training Academy</option>
-              </optgroup>
-              <optgroup label="Professional Services">
-                <option value="consulting">Consulting Business</option>
-                <option value="photographer">Photography Studio</option>
-              </optgroup>
-              <optgroup label="Repair & Maintenance">
-                <option value="repair">Repair & Maintenance</option>
-                <option value="home_services">Home Services</option>
-              </optgroup>
-              <optgroup label="Other Services">
-                <option value="pet_care">Pet Care</option>
-                <option value="other_services">Other Services</option>
-              </optgroup>
+              <option value="">
+                {accountTypeInput === 'individual_professional'
+                  ? 'Select your profession'
+                  : 'Select your business category'}
+              </option>
+
+              {accountTypeInput === 'individual_professional' ? (
+                <optgroup label="Professional Services">
+                  <option value="lawyer">Lawyer / Advocate</option>
+                  <option value="accountant">CA / Accountant</option>
+                  <option value="consulting">Consultant</option>
+                  <option value="architect">Architect</option>
+                  <option value="tutor">Private Tutor</option>
+                  <option value="other_professional">Other Professional</option>
+                </optgroup>
+              ) : (
+                <>
+                  <optgroup label="Beauty & Personal Care">
+                    <option value="barber">Barber Shop</option>
+                    <option value="salon">Salon</option>
+                    <option value="beauty">Beauty Studio</option>
+                    <option value="spa">Spa & Wellness</option>
+                    <option value="nail_studio">Nail Studio</option>
+                  </optgroup>
+                  <optgroup label="Healthcare">
+                    <option value="clinic">Clinic</option>
+                    <option value="dental">Dental Clinic</option>
+                    <option value="physiotherapy">Physiotherapy</option>
+                  </optgroup>
+                  <optgroup label="Fitness">
+                    <option value="fitness">Gym & Fitness</option>
+                    <option value="yoga">Yoga Studio</option>
+                  </optgroup>
+                  <optgroup label="Education">
+                    <option value="education">Classes & Coaching</option>
+                    <option value="tutor">Private Tutor</option>
+                    <option value="academy">Training Academy</option>
+                  </optgroup>
+                  <optgroup label="Professional Services">
+                    <option value="consulting">Consulting Business</option>
+                    <option value="photographer">Photography Studio</option>
+                  </optgroup>
+                  <optgroup label="Repair & Maintenance">
+                    <option value="repair">Repair & Maintenance</option>
+                    <option value="home_services">Home Services</option>
+                  </optgroup>
+                  <optgroup label="Other Services">
+                    <option value="pet_care">Pet Care</option>
+                    <option value="other_services">Other Services</option>
+                  </optgroup>
+                </>
+              )}
             </select>
 
             <label>Owner Full Name</label>
@@ -237,7 +286,11 @@ export default function OwnerAuth({
         <button className="oa-primary" type="submit" disabled={loading}>
           {loading
             ? (registerMode ? 'Creating Account...' : 'Signing in...')
-            : (registerMode ? 'Create Business Account' : 'Login to Dashboard')}
+            : (registerMode
+                ? (accountTypeInput === 'individual_professional'
+                    ? 'Create Professional Account'
+                    : 'Create Business Account')
+                : 'Login to Dashboard')}
         </button>
 
         {!registerMode && (
@@ -274,7 +327,7 @@ export default function OwnerAuth({
               setPassword('');
             }}
           >
-            {registerMode ? 'Login here' : 'Create your business account'}
+            {registerMode ? 'Login here' : 'Create an account'}
           </button>
         </div>
 
@@ -282,7 +335,7 @@ export default function OwnerAuth({
           <p className="oa-register-note">
             Start with a 15-day free trial. No automatic payment or auto-renewal.
             Choose a paid plan whenever you are ready. After the trial expires,
-            subscription payment is required to continue using business features.
+            subscription payment is required to continue using your workspace.
           </p>
         )}
       </form>

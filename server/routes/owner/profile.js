@@ -58,10 +58,11 @@ function normalizeHours(input) {
   }
   return result;
 }
-const completion = ({ owner, tenant, business, hours }) => {
+const completion = ({ owner, tenant, business, hours, accountType = 'business' }) => {
   const checks = [
     Boolean(owner?.name), Boolean(owner?.email), Boolean(tenant?.phone),
-    Boolean(tenant?.name), Boolean(business?.description), Boolean(tenant?.address),
+    Boolean(tenant?.name), Boolean(business?.description),
+    Boolean(tenant?.address) || accountType === 'individual_professional',
     Boolean(business?.business_email), Boolean(business?.website_url),
     Boolean(business?.city || business?.locality), Boolean(business?.cover_url),
     Boolean(business?.logo_url || tenant?.logo_url), Object.keys(hours || {}).length === 7
@@ -249,7 +250,7 @@ export function registerOwnerProfileRoutes(app, { authenticate, requireTenant, c
   app.get('/api/owner/profile', ...guard, asyncRoute(async (req, res) => {
     const tenantId = req.auth.tenantId;
     const userId = req.auth.sub;
-    const [ownerResult, tenantResult, businessResult, publicResult, branchesResult] = await Promise.all([
+    const [ownerResult, tenantResult, businessResult, publicResult, branchesResult, settingsResult] = await Promise.all([
       query(`SELECT u.id, u.name, u.email, u.role, u.created_at,
                     opd.avatar_url, opd.designation, opd.preferred_language
              FROM users u LEFT JOIN owner_profile_details opd
@@ -260,16 +261,25 @@ export function registerOwnerProfileRoutes(app, { authenticate, requireTenant, c
              FROM business_profiles WHERE tenant_id=$1`, [tenantId]),
       query(`SELECT * FROM business_public_profiles WHERE tenant_id=$1`, [tenantId]),
       query(`SELECT id, name, phone, email, address, city, state, postal_code, active, is_default
-             FROM business_branches WHERE tenant_id=$1 ORDER BY is_default DESC, name`, [tenantId])
+             FROM business_branches WHERE tenant_id=$1 ORDER BY is_default DESC, name`, [tenantId]),
+      query(`SELECT settings FROM shop_settings WHERE tenant_id=$1`, [tenantId])
     ]);
     if (!ownerResult.rowCount || !tenantResult.rowCount) return res.status(404).json({ error: 'Owner or business not found' });
     const owner = ownerResult.rows[0];
     const tenant = tenantResult.rows[0];
     const business = { ...(businessResult.rows[0] || {}), ...(publicResult.rows[0] || {}) };
     const hours = business.business_hours || emptyHours();
+    const storedAccountType = settingsResult.rows[0]?.settings?.accountType;
+    const accountType = storedAccountType === 'individual_professional'
+      ? 'individual_professional'
+      : 'business';
+
     res.json({
-      owner, tenant, business, hours, branches: branchesResult.rows,
-      completion: completion({ owner, tenant, business: { ...business, logo_url: tenant.logo_url }, hours })
+      owner, tenant, business, hours, branches: branchesResult.rows, accountType,
+      completion: completion({
+        owner, tenant, business: { ...business, logo_url: tenant.logo_url },
+        hours, accountType
+      })
     });
   }));
 

@@ -18,8 +18,15 @@ export function registerAuthRoutes(app) {
       password,
       phone,
       businessType,
+      accountType = 'business',
       slug: requestedSlug
     } = req.body;
+
+    if (!['business', 'individual_professional'].includes(accountType)) {
+      return res.status(400).json({
+        error: 'Please select a valid account type.'
+      });
+    }
 
     const businessPreset = getBusinessPreset(businessType);
 
@@ -131,6 +138,7 @@ export function registerAuthRoutes(app) {
         `INSERT INTO shop_settings (tenant_id, settings)
          VALUES ($1, $2::jsonb)`,
         [tenant.id, JSON.stringify({
+          accountType,
           shopName: shopName.trim(),
           bookingFee: 50,
           paymentMode: 'both',

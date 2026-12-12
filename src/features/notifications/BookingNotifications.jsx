@@ -85,7 +85,54 @@ function Empty({ children }) {
   return <div style={{ padding: 18, color: '#777' }}>{children}</div>;
 }
 
-export default function BookingNotifications({ token }) {
+const getPresetFromBusinessType = value => {
+  const type = String(value || '').toLowerCase().replace(/[_-]+/g, ' ');
+  if (/clinic|health|dental|doctor|medical|physio/.test(type)) return 'healthcare';
+  if (/education|tutor|school|coaching|learning/.test(type)) return 'education';
+  if (/fitness|gym|yoga|trainer|sports/.test(type)) return 'fitness';
+  if (/repair|maintenance|plumb|electric|home service/.test(type)) return 'repair';
+  if (/professional|consult|legal|account|agency/.test(type)) return 'professional';
+  if (/beauty|barber|salon|spa|nail/.test(type)) return 'beauty';
+  return 'beauty';
+};
+
+const getPresetMessages = preset => {
+  const all = {
+    beauty: [
+      'Thanks for visiting {{3}}, {{1}}. We look forward to seeing you again!',
+      'Hi {{1}}, how was your experience at {{3}}? We would appreciate your feedback.',
+      'Hi {{1}}, ready for your next visit to {{3}}? Contact us to book.'
+    ],
+    healthcare: [
+      'Thank you for visiting {{3}}. If you need assistance, please contact us.',
+      'We value your feedback about your experience at {{3}}. Thank you.',
+      'If you would like to book another visit at {{3}}, please contact us.'
+    ],
+    professional: [
+      'Thank you for choosing {{3}}. We appreciate your trust.',
+      'We would appreciate your feedback about your experience with {{3}}.',
+      'Contact {{3}} if you would like to schedule another consultation.'
+    ],
+    education: [
+      'Thank you for attending your session at {{3}}. Keep learning!',
+      'We would appreciate your feedback about your learning experience at {{3}}.',
+      'Contact {{3}} to schedule your next class.'
+    ],
+    fitness: [
+      'Thanks for training with {{3}}. Keep up the great work!',
+      'How was your experience at {{3}}? We would appreciate your feedback.',
+      'Ready for your next session at {{3}}? Contact us to book.'
+    ],
+    repair: [
+      'Thank you for choosing {{3}} for your service.',
+      'We would appreciate your feedback about the service from {{3}}.',
+      'Contact {{3}} when you need your next maintenance service.'
+    ]
+  };
+  return all[preset] || all.beauty;
+};
+
+export default function BookingNotifications({ token, businessType }) {
   const [settings, setSettings] = useState(defaults);
   const [followupPreset, setFollowupPreset] = useState('beauty');
   const [logs, setLogs] = useState([]);
@@ -101,6 +148,7 @@ export default function BookingNotifications({ token }) {
 
   const [previewBookingId, setPreviewBookingId] = useState('');
   const [previewData, setPreviewData] = useState(null);
+  const [previewDrafts, setPreviewDrafts] = useState({});
   const [previewLoading, setPreviewLoading] = useState(false);
 
   const [customerHistorySearch, setCustomerHistorySearch] = useState('');
@@ -108,6 +156,34 @@ export default function BookingNotifications({ token }) {
   const [customerHistoryLoading, setCustomerHistoryLoading] = useState(false);
   const [customerHistorySearched, setCustomerHistorySearched] = useState(false);
 
+  useEffect(() => {
+    if (loading || !businessType) return;
+    const detected = getPresetFromBusinessType(businessType);
+    setFollowupPreset(detected);
+    const keys = ['followup_thank_you', 'followup_review', 'followup_rebooking'];
+    const allPresetMessages = ['beauty', 'healthcare', 'professional', 'education', 'fitness', 'repair'].flatMap(getPresetMessages);
+    setSettings(current => {
+      const hasCustom = keys.some((key, index) => {
+        const value = current.followup_config?.[key]?.messageDraft || '';
+        const isKnownDefault =
+          value === defaults.followup_config[key].messageDraft ||
+          allPresetMessages.includes(value);
+        return Boolean(value) && !isKnownDefault;
+      });
+      if (hasCustom) return current;
+      const messages = getPresetMessages(detected);
+      return {
+        ...current,
+        followup_config: {
+          ...current.followup_config,
+          ...Object.fromEntries(keys.map((key, index) => [key, {
+            ...(current.followup_config?.[key] || defaults.followup_config[key]),
+            messageDraft: messages[index]
+          }]))
+        }
+      };
+    });
+  }, [businessType, loading]);
   const request = useCallback(
     (path, options = {}) => apiRequest(path, token, options),
     [token]
@@ -207,6 +283,7 @@ export default function BookingNotifications({ token }) {
       );
 
       setPreviewData(data);
+      setPreviewDrafts(Object.fromEntries((data.messages || []).map(item => [item.eventType, item.message || ''])));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -223,6 +300,22 @@ export default function BookingNotifications({ token }) {
     }
   };
 
+  const openWhatsAppMessage = eventType => {
+    const rawPhone = String(previewData?.booking?.phone || '').trim();
+    let phone = rawPhone.replace(/\D/g, '');
+    if (phone.startsWith('00')) phone = phone.slice(2);
+    if (phone.length < 11 || phone.length > 15) {
+      setError('Customer phone must include the international country code, for example +919876543210.');
+      return;
+    }
+    const text = String(previewDrafts[eventType] ?? '').trim();
+    if (!text) {
+      setError('Please enter a WhatsApp message first.');
+      return;
+    }
+    setError('');
+    window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener,noreferrer');
+  };
   const saveConsent = async event => {
     event.preventDefault();
     setMessage('');
@@ -513,38 +606,7 @@ export default function BookingNotifications({ token }) {
               const preset = event.target.value;
               setFollowupPreset(preset);
 
-              const messages = {
-                beauty: [
-                  'Thanks for visiting {{3}}, {{1}}. We look forward to seeing you again!',
-                  'Hi {{1}}, how was your experience at {{3}}? We would appreciate your feedback.',
-                  'Hi {{1}}, ready for your next visit to {{3}}? Contact us to book.'
-                ],
-                healthcare: [
-                  'Thank you for visiting {{3}}. If you need assistance, please contact us.',
-                  'We value your feedback about your experience at {{3}}. Thank you.',
-                  'If you would like to book another visit at {{3}}, please contact us.'
-                ],
-                professional: [
-                  'Thank you for choosing {{3}}. We appreciate your trust.',
-                  'We would appreciate your feedback about your experience with {{3}}.',
-                  'Contact {{3}} if you would like to schedule another consultation.'
-                ],
-                education: [
-                  'Thank you for attending your session at {{3}}. Keep learning!',
-                  'We would appreciate your feedback about your learning experience at {{3}}.',
-                  'Contact {{3}} to schedule your next class.'
-                ],
-                fitness: [
-                  'Thanks for training with {{3}}. Keep up the great work!',
-                  'How was your experience at {{3}}? We would appreciate your feedback.',
-                  'Ready for your next session at {{3}}? Contact us to book.'
-                ],
-                repair: [
-                  'Thank you for choosing {{3}} for your service.',
-                  'We would appreciate your feedback about the service from {{3}}.',
-                  'Contact {{3}} when you need your next maintenance service.'
-                ]
-              };
+              const messages = getPresetMessages(preset);
 
               const keys = [
                 'followup_thank_you',
@@ -774,24 +836,30 @@ export default function BookingNotifications({ token }) {
 
                   <button
                     type="button"
-                    style={{
-                      ...button,
-                      padding: '7px 11px',
-                      fontSize: 12
-                    }}
-                    onClick={() => copyFollowupMessage(item.message)}
+                    style={{ ...button, padding: '7px 11px', fontSize: 12 }}
+                    disabled={!previewData.booking?.phone}
+                    onClick={() => openWhatsAppMessage(item.eventType)}
+                  >
+                    Open WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    style={{ ...button, padding: '7px 11px', fontSize: 12 }}
+                    onClick={() => copyFollowupMessage(previewDrafts[item.eventType] ?? item.message)}
                   >
                     Copy message
                   </button>
                 </div>
 
-                <p style={{
-                  whiteSpace: 'pre-wrap',
-                  lineHeight: 1.6,
-                  marginBottom: 0
-                }}>
-                  {item.message}
-                </p>
+                <textarea
+                  style={{ ...field, minHeight: 105, marginTop: 12, resize: 'vertical', lineHeight: 1.5 }}
+                  aria-label={'Edit ' + item.eventType.replaceAll('_', ' ') + ' WhatsApp message'}
+                  value={previewDrafts[item.eventType] ?? item.message}
+                  onChange={event => setPreviewDrafts(current => ({
+                    ...current,
+                    [item.eventType]: event.target.value
+                  }))}
+                />
               </div>
             ))}
           </div>
@@ -801,7 +869,7 @@ export default function BookingNotifications({ token }) {
       <section style={panel}>
         <h3 style={{ marginTop: 0 }}>Notification channels</h3>
         {renderToggle('email_enabled', 'Email notifications', 'Requires configured email provider and customer consent.')}
-        {renderToggle('whatsapp_enabled', 'WhatsApp notifications', 'Requires WhatsApp Cloud API and customer consent.')}
+        {renderToggle('whatsapp_enabled', 'Background WhatsApp automation (optional)', 'Requires an official WhatsApp Cloud API/provider and customer consent. Manual Click-to-Chat works without API; the owner presses Send in WhatsApp.')}
         {renderToggle('sms_enabled', 'SMS notifications', 'Requires Twilio configuration and customer consent.')}
       </section>
 

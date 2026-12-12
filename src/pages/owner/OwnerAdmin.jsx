@@ -53,53 +53,18 @@ import OwnerSubscription from './components/OwnerSubscription.jsx';
 import '@/styles/owner-admin.css';
 import '@/styles/universal-business.css';
 
-const NAV_GROUPS = [
-  {
-    label: 'Workspace',
-    items: [
-      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-      { id: 'bookings', label: 'Bookings', icon: Calendar },
-      { id: 'calendar', label: 'Calendar', icon: Clock },
-      { id: 'walkins', label: 'Walk-ins', icon: CalendarPlus },
-      { id: 'queue', label: 'Smart Queue', icon: Users },
-      { id: 'customers', label: 'Customers', icon: Users },
-      { id: 'customer-intelligence', label: 'Intelligence', icon: Sparkles },
-    ],
-  },
-  {
-    label: 'Operations & Team',
-    items: [
-      { id: 'staff', label: 'Staff & HR', icon: UserCheck },
-      { id: 'pos', label: 'POS & Billing', icon: Receipt },
-      { id: 'inventory', label: 'Inventory', icon: Package },
-      { id: 'memberships', label: 'Memberships', icon: CreditCard },
-      { id: 'expenses', label: 'Expenses', icon: Wallet },
-      { id: 'reports', label: 'Reports', icon: BarChart3 },
-    ],
-  },
-  {
-    label: 'Growth & Engagement',
-    items: [
-      { id: 'growth', label: 'Growth Center', icon: TrendingUp },
-      { id: 'share-promote', label: 'Share & Promote', icon: QrCode },
-      { id: 'notifications', label: 'Notifications', icon: Bell },
-      { id: 'loyalty-rewards', label: 'Loyalty Rewards', icon: Award },
-    ],
-  },
-  {
-    label: 'Catalog & Settings',
-    items: [
-      { id: 'services', label: 'Services', icon: Scissors },
-      { id: 'addons', label: 'Add-ons', icon: PlusCircle },
-      { id: 'business', label: 'Business Setup', icon: Briefcase },
-      { id: 'profile', label: 'Owner & Business Profile', icon: UserCheck },
-      { id: 'subscription', label: 'Subscription', icon: CreditCard },
-      { id: 'settings', label: 'Settings', icon: Settings },
-    ],
-  },
+const NAV = [
+  { label: 'Home', icon: LayoutDashboard, tabs: [['dashboard', 'Dashboard']] },
+  { label: 'Appointments', icon: Calendar, tabs: [['calendar', 'Calendar'], ['bookings', 'Bookings']] },
+  { label: 'Live Queue', icon: Clock, tabs: [['queue', 'Smart Queue'], ['walkins', 'Walk-ins']] },
+  { label: 'Customers', icon: Users, tabs: [['customers', 'All customers'], ['memberships', 'Memberships'], ['loyalty-rewards', 'Loyalty']] },
+  { label: 'Billing', icon: Receipt, tabs: [['pos', 'POS & Billing'], ['expenses', 'Expenses']] },
+  { label: 'Services', icon: Scissors, tabs: [['services', 'Services'], ['addons', 'Add-ons'], ['inventory', 'Inventory']] },
+  { label: 'Team', icon: UserCheck, tabs: [['staff', 'Staff & HR']] },
+  { label: 'Marketing', icon: TrendingUp, tabs: [['growth', 'Growth'], ['share-promote', 'Share & Promote'], ['notifications', 'Notifications']] },
+  { label: 'Reports', icon: BarChart3, tabs: [['reports', 'Reports'], ['customer-intelligence', 'Intelligence']] },
+  { label: 'Settings', icon: Settings, tabs: [['business', 'Business Setup'], ['profile', 'Profile'], ['subscription', 'Subscription'], ['settings', 'Settings']] },
 ];
-
-const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export default function OwnerAdmin() {
   const [token, setToken] = useState(() => sessionStorage.getItem('owner_token') || '');
@@ -877,13 +842,11 @@ export default function OwnerAdmin() {
     user?.tenant_name ||
     user?.name ||
     'My Workspace';
-  const currentNavItem = ALL_NAV_ITEMS.find((item) => item.id === section);
+  const currentNav = NAV.find((n) => n.tabs.some(([id]) => id === section));
   const sectionTitle =
     section === 'onboarding'
-      ? (settings.accountType === 'individual_professional'
-          ? 'Professional Setup'
-          : 'Business Setup')
-      : currentNavItem?.label || section.charAt(0).toUpperCase() + section.slice(1);
+      ? (settings.accountType === 'individual_professional' ? 'Professional Setup' : 'Business Setup')
+      : currentNav?.label || 'Setup';
   const avatarInitials = shopName
     .split(/\s+/)
     .slice(0, 2)
@@ -925,22 +888,19 @@ export default function OwnerAdmin() {
               </button>
             </div>
 
-            {NAV_GROUPS.map((group) => (
-              <div className="oa-nav-group" key={group.label}>
-                <div className="oa-nav-label">{group.label}</div>
-                {group.items.map(({ id, label, icon: Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`oa-nav ${section === id ? 'active' : ''}`}
-                    onClick={() => navigateSection(id)}
-                  >
-                    <Icon size={16} />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-            ))}
+            <div className="oa-nav-group">
+              {NAV.map(({ label, icon: Icon, tabs }) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={`oa-nav ${currentNav?.label === label ? 'active' : ''}`}
+                  onClick={() => navigateSection(tabs[0][0])}
+                >
+                  <Icon size={16} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
 
             <div className="oa-sidebar-bottom">
               <div className="oa-sidebar-profile">
@@ -1013,6 +973,23 @@ export default function OwnerAdmin() {
           {error && <div className="oa-alert error" role="alert">{error}</div>}
           {notice && <div className="oa-alert success" role="status">{notice}</div>}
 
+          {!['onboarding', 'profile-setup'].includes(section) && currentNav?.tabs.length > 1 && (
+            <nav style={{ display: 'flex', gap: 8, overflowX: 'auto', marginBottom: 16 }}>
+              {currentNav.tabs.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="saas-btn"
+                  aria-current={section === id ? 'page' : undefined}
+                  style={{ flexShrink: 0, ...(section === id && { background: '#4f46e5', color: '#fff' }) }}
+                  onClick={() => navigateSection(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+          )}
+
           {section === 'profile-setup' && (
             <OwnerProfileManager
               token={token}
@@ -1079,7 +1056,7 @@ export default function OwnerAdmin() {
           {section === 'staff' && <StaffAdvanced token={token} />}
           {section === 'growth' && <GrowthCenter token={token} />}
           {section === 'share-promote' && <ShareAndPromote token={token} />}
-          {section === 'notifications' && <BookingNotifications token={token} />}
+          {section === 'notifications' && <BookingNotifications token={token} businessType={user?.business_type || user?.industry || ""} />}
           {section === 'loyalty-rewards' && <LoyaltyRewards token={token} />}
           {section === 'business' && <UniversalBusiness token={token} />}
           {section === 'profile' && <OwnerProfileManager token={token} onSaved={(profile) => {

@@ -10,7 +10,13 @@ export function registerAdminSettingsRoutes(app) {
       [req.auth.tenantId]
     );
 
-    res.json(result.rows[0]?.settings || {});
+    const settings = result.rows[0]?.settings || {};
+    res.json({
+      ...settings,
+      accountType: settings.accountType === 'individual_professional'
+        ? 'individual_professional'
+        : 'business'
+    });
   }));
 
   app.put('/api/admin/settings', ...tenantOwnerGuard, asyncRoute(async (req, res) => {
@@ -21,6 +27,7 @@ export function registerAdminSettingsRoutes(app) {
       'phone',
       'whatsapp',
       'openingHours',
+      'accountType',
       'onboardingCompleted',
       'upiId',
       'upiQrUrl',
@@ -46,6 +53,13 @@ export function registerAdminSettingsRoutes(app) {
     );
 
     const settings = settingsResult.rows[0]?.settings || {};
+
+    if (
+      Object.hasOwn(req.body, 'accountType') &&
+      !['business', 'individual_professional'].includes(req.body.accountType)
+    ) {
+      return res.status(400).json({ error: 'Invalid account type' });
+    }
 
     if (
       Object.hasOwn(req.body, 'onboardingCompleted') &&

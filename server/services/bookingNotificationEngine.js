@@ -933,7 +933,33 @@ export function registerBookingNotificationRoutes(app, middleware) {
     })
   );
 
-  app.get('/api/booking-notifications/followups/preview', ...access,
+  function renderFollowupDraft(booking, eventType, language = 'auto') {
+  let config = booking.followup_config || {};
+
+  if (typeof config === 'string') {
+    try {
+      config = JSON.parse(config);
+    } catch {
+      config = {};
+    }
+  }
+
+  const savedDraft = String(
+    config?.[eventType]?.messageDraft || ''
+  ).trim();
+
+  const template = savedDraft || buildFollowupMessage(booking, eventType, language);
+
+  const values = {
+    1: booking.customer_name || 'Customer',
+    2: booking.service_name || 'service',
+    3: booking.display_name || 'our business'
+  };
+
+  return String(template).replace(/\{\{\s*([123])\s*\}\}/g, (_, key) => values[key]);
+}
+
+app.get('/api/booking-notifications/followups/preview', ...access,
     asyncRoute(async (req, res) => {
       const bookingId = String(req.query.bookingId || '').trim();
       if (!bookingId) return res.status(400).json({ error: 'bookingId is required' });
@@ -941,7 +967,7 @@ export function registerBookingNotificationRoutes(app, middleware) {
       const result = await query(`
         SELECT b.id, b.customer_name, b.service_name, b.phone,
                bp.display_name, bp.industry,
-               COALESCE(cp.preferred_language, s.followup_language, 'auto') AS language
+               COALESCE(cp.preferred_language, s.followup_language, 'auto') AS language,\n             s.followup_config
         FROM bookings b
         LEFT JOIN business_profiles bp ON bp.tenant_id = b.tenant_id
         LEFT JOIN booking_notification_settings s ON s.tenant_id = b.tenant_id
@@ -957,9 +983,16 @@ export function registerBookingNotificationRoutes(app, middleware) {
       res.json({
         previewOnly: true,
         liveSending: process.env.WHATSAPP_FOLLOWUPS_LIVE === 'true',
+        booking: {
+          customerName: booking.customer_name || '',
+          phone: booking.phone || '',
+          serviceName: booking.service_name || '',
+          businessName: booking.display_name || '',
+          industry: booking.industry || ''
+        },
         messages: FOLLOWUP_EVENTS.map(eventType => ({
           eventType,
-          message: buildFollowupMessage(booking, eventType, booking.language)
+          message: renderFollowupDraft(booking, eventType, booking.language)
         }))
       });
     })
