@@ -86,6 +86,12 @@ export function registerBookingRoutes(app) {
       });
     }
 
+    const bookingTrackingToken = crypto.randomBytes(32).toString('hex');
+    const bookingTrackingTokenHash = crypto
+      .createHash('sha256')
+      .update(bookingTrackingToken)
+      .digest('hex');
+
     const result = await transaction(async client => {
       const serviceResult = await client.query(
         `SELECT id, name, price, duration_minutes, buffer_minutes
@@ -392,11 +398,12 @@ export function registerBookingRoutes(app) {
           payment_status, status, addons_json,
           branch_id, resource_id, staff_id,
           appointment_end_time, buffer_minutes,
-          booking_source, custom_answers, customer_id
+          booking_source, custom_answers, customer_id,
+          booking_tracking_token_hash
         ) VALUES (
           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
           $12,'pending','pending',$13::jsonb,
-          $14,$15,$16,$17,$18,'public',$19::jsonb,$20
+          $14,$15,$16,$17,$18,'public',$19::jsonb,$20,$21
         )
         RETURNING id, booking_date, booking_time,
           customer_name, service_name, total, booking_fee, status`,
@@ -420,7 +427,8 @@ export function registerBookingRoutes(app) {
           appointmentEndTime,
           bufferMinutes,
           JSON.stringify(customAnswers),
-          req.customer?.id || null
+          req.customer?.id || null,
+          bookingTrackingTokenHash
         ]
       );
 
@@ -493,6 +501,7 @@ export function registerBookingRoutes(app) {
     res.status(201).json({
       message: 'Booking created successfully',
       booking: result,
+      bookingTrackingToken,
       ...(bookingAccessToken ? { bookingAccessToken } : {})
     });
   }));
@@ -838,20 +847,113 @@ export function registerBookingRoutes(app) {
     })
   );
 
+
+  const readBookingTrackingToken = req => {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+
+    if (!/^[a-f0-9]{64}$/i.test(token)) return null;
+
+    return crypto.createHash('sha256').update(token).digest('hex');
+  };
+
+  const findBookingByTrackingToken = async (tokenHash, bookingId = null) => {
+    if (!tokenHash) return null;
+
+    const values = bookingId ? [tokenHash, bookingId] : [tokenHash];
+    const idFilter = bookingId ? 'AND b.id = $2' : '';
+
+    const result = await query(
+      `SELECT
+         b.id, b.booking_date, b.booking_time,
+         b.service_name, b.barber, b.status,
+         b.payment_status, b.booking_fee,
+         b.appointment_end_time, b.created_at, b.updated_at,
+         t.name AS shop_name,
+         COALESCE(assigned.name, b.barber) AS assigned_staff_name
+       FROM bookings b
+       JOIN tenants t ON t.id = b.tenant_id
+       LEFT JOIN staff assigned
+         ON assigned.id = b.staff_id
+        AND assigned.tenant_id = b.tenant_id
+       WHERE b.booking_tracking_token_hash = $1
+         ${idFilter}
+       LIMIT 1`,
+      values
+    );
+
+    return result.rows[0] || null;
+  };
+
+  app.get('/api/public/bookings/track', publicLimiter, asyncRoute(async (req, res) => {
+    res.set('Referrer-Policy', 'no-referrer');
+
+    const tokenHash = readBookingTrackingToken(req);
+    const booking = await findBookingByTrackingToken(tokenHash);
+
+    if (!booking) {
+      return res.status(404).json({ error: 'Booking tracking link is invalid or unavailable' });
+    }
+
+    res.json({ booking });
+  }));
+
+  app.get('/api/public/bookings/receipt', publicLimiter, asyncRoute(async (req, res) => {
+    res.set('Referrer-Policy', 'no-referrer');
+
+    const tokenHash = readBookingTrackingToken(req);
+
+    if (!tokenHash) {
+      return res.status(404).json({ error: 'Receipt link is invalid or unavailable' });
+    }
+
+    const result = await query(
+      `SELECT
+         b.id, b.booking_date, b.booking_time,
+         b.customer_name, b.phone, b.service_name,
+         b.booking_fee, b.payment_status, b.status, b.created_at,
+         t.name AS shop_name
+       FROM bookings b
+       JOIN tenants t ON t.id = b.tenant_id
+       WHERE b.booking_tracking_token_hash = $1
+       LIMIT 1`,
+      [tokenHash]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ error: 'Receipt link is invalid or unavailable' });
+    }
+
+    res.json({ booking: result.rows[0] });
+  }));
+
+  // UUID alone is no longer sufficient to access a public booking receipt.
   app.get('/api/bookings/:id', publicLimiter, asyncRoute(async (req, res) => {
+    const tokenHash = readBookingTrackingToken(req);
+    const booking = await findBookingByTrackingToken(tokenHash, req.params.id);
+
+    if (!booking) {
+      return res.status(404).json({
+        error: 'Booking not found or tracking authorization is invalid'
+      });
+    }
+
     const result = await query(
       `SELECT id, booking_date, booking_time,
               customer_name, phone, service_name, booking_fee,
-              payment_status, transaction_id, payment_verified_at, status, created_at
+              payment_status, status, created_at
        FROM bookings
-       WHERE id = $1`,
-      [req.params.id]
+       WHERE id = $1 AND booking_tracking_token_hash = $2`,
+      [req.params.id, tokenHash]
     );
 
     if (!result.rowCount) {
       return res.status(404).json({ error: 'Booking not found' });
     }
 
+    res.set('Referrer-Policy', 'no-referrer');
     res.json(result.rows[0]);
   }));
 }

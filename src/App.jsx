@@ -4,6 +4,7 @@ import { publicApi as api } from '@/config/api';
 import BookingPage from '@/pages/public/BookingPage.jsx';
 import PlatformHome from '@/pages/public/PlatformHome.jsx';
 import ReceiptPage from '@/pages/public/ReceiptPage.jsx';
+import BookingTrackingPage from '@/pages/public/BookingTrackingPage.jsx';
 import ShopHomePage from '@/pages/public/ShopHomePage.jsx';
 import ExplorePage from '@/pages/public/ExplorePage.jsx';
 import QueueJoinPage from '@/pages/public/QueueJoinPage.jsx';
@@ -43,6 +44,7 @@ export default function App() {
   }, [path]);
 
   const isReceipt = path.startsWith('/receipt/');
+  const bookingTrackMatch = path.match(/^\/booking\/track\/([a-f0-9]{64})$/i);
   const queueTrackMatch = path.match(/^\/queue\/track\/([a-f0-9]{64})$/i);
   const queueJoinMatch = path.match(/^\/queue\/([^/]+)\/?$/);
 
@@ -94,12 +96,14 @@ export default function App() {
   if (isReceipt) {
     return (
       <ReceiptPage
-        bookingId={decodeURIComponent(path.split('/').pop())}
+        trackingToken={decodeURIComponent(path.split('/').pop())}
         slug={sessionStorage.getItem('bb_last_shop_slug') || DEFAULT_SHOP_SLUG}
         navigate={navigate}
       />
     );
   }
+
+  if (bookingTrackMatch) return <BookingTrackingPage trackingToken={bookingTrackMatch[1]} />;
 
   if (queueTrackMatch) return <QueueJoinPage trackingToken={queueTrackMatch[1]} />;
   if (queueJoinMatch) return <QueueJoinPage slug={decodeURIComponent(queueJoinMatch[1])} />;

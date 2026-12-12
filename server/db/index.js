@@ -3,6 +3,7 @@ import 'dotenv/config';
 import pg from 'pg';
 
 const { Pool } = pg;
+pg.types.setTypeParser(1082, (value) => value); // keep DATE as YYYY-MM-DD
 
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is missing from .env');

@@ -52,6 +52,7 @@ export default function BookingPage({ data, slug, navigate }) {
   const [busy, setBusy] = useState(false);
   const [booking, setBooking] = useState(null);
   const [bookingAccessToken, setBookingAccessToken] = useState('');
+  const [bookingTrackingToken, setBookingTrackingToken] = useState('');
   const [paymentMessage, setPaymentMessage] = useState('');
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(() => {
@@ -219,7 +220,11 @@ export default function BookingPage({ data, slug, navigate }) {
     Number(selectedService?.price || 0) +
     selectedAddons.reduce((total, item) => total + Number(item.price || 0), 0);
 
-  async function payForBooking(currentBooking) {
+  async function payForBooking(currentBooking, trackingToken) {
+    if (!trackingToken) {
+      setError('Secure booking tracking link is unavailable. Please contact the shop.');
+      return;
+    }
     setError('');
     setBusy(true);
     setPaymentMessage('Preparing secure payment...');
@@ -264,7 +269,7 @@ export default function BookingPage({ data, slug, navigate }) {
             );
 
             if (result.success) {
-              navigate(`/receipt/${currentBooking.id}`);
+              navigate(`/receipt/${trackingToken}`);
             } else {
               setError(
                 'Payment verification is pending. Please contact the shop with your booking ID.'
@@ -435,11 +440,12 @@ export default function BookingPage({ data, slug, navigate }) {
 
       setBooking(result.booking);
       setBookingAccessToken(result.bookingAccessToken || '');
+      setBookingTrackingToken(result.bookingTrackingToken || '');
       sessionStorage.setItem('bb_last_shop_slug', slug);
       setBusy(false);
 
       if (selectedPaymentMethod === 'razorpay') {
-        await payForBooking(result.booking);
+        await payForBooking(result.booking, result.bookingTrackingToken);
       } else if (selectedPaymentMethod === 'upi') {
         setPaymentMessage(
           'Booking created. Complete UPI payment and submit your transaction reference.'
@@ -500,7 +506,7 @@ export default function BookingPage({ data, slug, navigate }) {
                 <button
                   className="btn gold submit"
                   disabled={busy}
-                  onClick={() => payForBooking(booking)}
+                  onClick={() => payForBooking(booking, bookingTrackingToken)}
                 >
                   {busy ? 'Please wait...' : 'Pay booking fee'}
                 </button>
@@ -608,12 +614,23 @@ export default function BookingPage({ data, slug, navigate }) {
                 <span>Please check the highlighted information, correct it and try again.</span>
               </div>
             )}
-            <button
-              className="btn outline"
-              onClick={() => navigate(`/receipt/${booking.id}`)}
-            >
-              View booking receipt
-            </button>
+            {bookingTrackingToken && (
+              <>
+                <button
+                  className="btn gold"
+                  onClick={() => navigate(`/booking/track/${bookingTrackingToken}`)}
+                >
+                  Track your booking
+                </button>
+
+                <button
+                  className="btn outline"
+                  onClick={() => navigate(`/receipt/${bookingTrackingToken}`)}
+                >
+                  View booking receipt
+                </button>
+              </>
+            )}
           </div>
         </section>
       </>

@@ -314,6 +314,181 @@ export function registerQueueRoutes(app, middleware) {
     res.status(201).json({entry:result});
   }));
 
+
+  async function bookingQueueDetails(tokenHash) {
+    const r = await query(`
+      SELECT
+        e.token, e.service_name, e.status, e.duration_minutes,
+        e.created_at, e.called_at, e.started_at, e.completed_at,
+        t.name AS shop_name,
+        assigned.name AS assigned_staff_name,
+        (
+          SELECT COUNT(*)::int FROM queue_entries ahead
+          WHERE ahead.queue_id=e.queue_id
+            AND ahead.status='waiting'
+            AND ahead.sequence_number<e.sequence_number
+        ) AS people_ahead,
+        (
+          SELECT serving.token FROM queue_entries serving
+          WHERE serving.queue_id=e.queue_id
+            AND serving.status IN ('called','in_service')
+          ORDER BY COALESCE(serving.started_at,serving.called_at,serving.created_at),
+                   serving.sequence_number
+          LIMIT 1
+        ) AS current_serving_token,
+        (
+          SELECT COALESCE(SUM(ahead.duration_minutes),0)::int
+          FROM queue_entries ahead
+          WHERE ahead.queue_id=e.queue_id
+            AND ahead.status='waiting'
+            AND ahead.sequence_number<e.sequence_number
+        ) AS ahead_minutes,
+        (
+          SELECT COALESCE(SUM(
+            GREATEST(0,COALESCE(active.duration_minutes,30) -
+              CASE
+                WHEN active.status='in_service' AND active.started_at IS NOT NULL
+                THEN FLOOR(EXTRACT(EPOCH FROM (NOW()-active.started_at))/60)::int
+                ELSE 0
+              END)
+          ),0)::int
+          FROM queue_entries active
+          WHERE active.queue_id=e.queue_id
+            AND active.status IN ('called','in_service')
+        ) AS active_remaining_minutes,
+        (
+          SELECT COUNT(*)::int FROM staff s
+          WHERE s.tenant_id=e.tenant_id AND s.active=true
+        ) AS active_staff_count
+      FROM queue_entries e
+      JOIN tenants t ON t.id=e.tenant_id
+      LEFT JOIN staff assigned
+        ON assigned.id=e.assigned_staff_id AND assigned.tenant_id=e.tenant_id
+      WHERE e.tracking_token_hash=$1
+      LIMIT 1
+    `,[tokenHash]);
+
+    if (!r.rowCount) return null;
+    const x=r.rows[0];
+    const staffCount=Math.max(1,Number(x.active_staff_count)||1);
+    const estimatedWaitMinutes=Math.ceil(
+      (Number(x.ahead_minutes||0)+Number(x.active_remaining_minutes||0))/staffCount
+    );
+    const estimatedWaitMin=estimatedWaitMinutes===0
+      ? 0 : Math.max(1,Math.floor(estimatedWaitMinutes*0.8));
+    const estimatedWaitMax=estimatedWaitMinutes===0
+      ? 5 : Math.max(estimatedWaitMin,Math.ceil(estimatedWaitMinutes*1.3+3));
+
+    return {
+      token:x.token,
+      shopName:x.shop_name,
+      serviceName:x.service_name,
+      status:x.status,
+      peopleAhead:Number(x.people_ahead||0),
+      currentServingToken:x.current_serving_token,
+      assignedStaffName:x.assigned_staff_name,
+      estimatedWaitMinutes,
+      estimatedWaitMin,
+      estimatedWaitMax,
+      joinedAt:x.created_at,
+      calledAt:x.called_at,
+      startedAt:x.started_at,
+      completedAt:x.completed_at
+    };
+  }
+
+  function bookingTokenHash(req) {
+    const header=String(req.headers.authorization||'');
+    const secret=header.replace(/^Bearer\s+/i,'').trim();
+    if (!/^[a-f0-9]{64}$/i.test(secret)) fail('Invalid booking tracking link',401);
+    return hash(secret);
+  }
+
+  app.get('/api/public/bookings/queue', publicLimiter, asyncRoute(async(req,res)=>{
+    const tokenHash=bookingTokenHash(req);
+    const found=await query(`
+      SELECT e.tracking_token_hash
+      FROM bookings b
+      JOIN queue_entries e ON e.booking_id=b.id
+      WHERE b.booking_tracking_token_hash=$1
+      LIMIT 1
+    `,[tokenHash]);
+
+    if (!found.rowCount) return res.json({queue:null});
+    const queue=await bookingQueueDetails(found.rows[0].tracking_token_hash);
+    res.json({queue});
+  }));
+
+  app.post('/api/public/bookings/queue/check-in', publicLimiter, asyncRoute(async(req,res)=>{
+    const tokenHash=bookingTokenHash(req);
+
+    const result=await transaction(async client=>{
+      const found=await client.query(`
+        SELECT id,tenant_id,service_id,service_name,customer_name,
+               customer_phone,booking_date,status
+        FROM bookings
+        WHERE booking_tracking_token_hash=$1
+        FOR UPDATE
+      `,[tokenHash]);
+
+      if (!found.rowCount) fail('Booking not found',404);
+      const booking=found.rows[0];
+
+      if (String(booking.status).toLowerCase()!=='confirmed') {
+        fail('Your booking must be confirmed before check-in',409);
+      }
+
+      const dateCheck=await client.query(
+        `SELECT $1::date=CURRENT_DATE AS is_today`,
+        [booking.booking_date]
+      );
+      if (!dateCheck.rows[0].is_today) {
+        fail('Check-in is available only on your appointment date',409);
+      }
+
+      // Idempotency: an existing booking queue entry is returned, not duplicated.
+      const existing=await client.query(`
+        SELECT tracking_token_hash
+        FROM queue_entries
+        WHERE booking_id=$1
+        LIMIT 1
+      `,[booking.id]);
+
+      if (existing.rowCount) {
+        return {trackingHash:existing.rows[0].tracking_token_hash,created:false};
+      }
+
+      const q=await currentQueue(client,booking.tenant_id,false);
+      if (!q || q.status!=='open') {
+        fail('The shop queue is not open right now',409);
+      }
+
+      const entry=await addEntry(client,{
+        tenantId:booking.tenant_id,
+        queue:q,
+        source:'online',
+        body:{
+          serviceId:booking.service_id,
+          customerName:booking.customer_name,
+          customerPhone:booking.customer_phone
+        }
+      });
+
+      await client.query(
+        `UPDATE queue_entries SET booking_id=$2 WHERE id=$1`,
+        [entry.id,booking.id]
+      );
+
+      return {
+        trackingHash:hash(entry.trackingToken),
+        created:true
+      };
+    });
+
+    const queue=await bookingQueueDetails(result.trackingHash);
+    if (!queue) fail('Queue tracking could not be loaded',500);
+    res.status(result.created?201:200).json({queue});
+  }));
   app.get('/api/public/queue/:trackingToken', publicLimiter, asyncRoute(async(req,res)=>{
     const secret=clean(req.params.trackingToken,128);
     if(!/^[a-f0-9]{64}$/i.test(secret)) fail('Invalid tracking link',400);
@@ -508,10 +683,4 @@ export function registerQueueRoutes(app, middleware) {
     res.json({entry:result});
   }));
 }
-
-
-
-
-
-
 
