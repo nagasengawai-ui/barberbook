@@ -1,33 +1,13 @@
-
-{
+﻿{
   "rewrites": [
-    {
-      "source": "/owner",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/owner/:path*",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/platform",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/platform/:path*",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/shop/:path*",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/explore",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/explore/:path*",
-      "destination": "/index.html"
-    }
+    { "source": "/owner", "destination": "/index.html" },
+    { "source": "/owner/:path*", "destination": "/index.html" },
+    { "source": "/platform", "destination": "/index.html" },
+    { "source": "/platform/:path*", "destination": "/index.html" },
+    { "source": "/shop/:path*", "destination": "/index.html" },
+    { "source": "/explore", "destination": "/index.html" },
+    { "source": "/explore/:path*", "destination": "/index.html" },
+    { "source": "/queue", "destination": "/index.html" },
+    { "source": "/queue/:path*", "destination": "/index.html" }
   ]
 }
